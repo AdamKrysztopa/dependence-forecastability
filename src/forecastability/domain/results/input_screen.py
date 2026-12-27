@@ -8,7 +8,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from forecastability.domain.models.demand_pattern import DemandPatternReport
-from forecastability.domain.results.series_preparation import TieBreakProvenance
+from forecastability.domain.results.series_preparation import (
+    TieBreakProvenance,
+    TrendRemovalProvenance,
+)
 from forecastability.domain.results.significance_correction import SignificanceProvenance
 from forecastability.domain.value_objects.availability import DriverAvailability
 
@@ -140,7 +143,7 @@ class InputScreenResult(BaseModel):
 
     horizon: int = Field(ge=1, description="Forecast horizon in periods.")
     max_lag: int = Field(ge=1, description="Largest lag tested.")
-    n_observations: int = Field(ge=1, description="Length of the target.")
+    n_observations: int = Field(ge=1, description="Rows tested, after any trend removal.")
     rows: tuple[DriverScreenRow, ...] = Field(description="One row per driver, in input order.")
     demand_pattern: DemandPatternReport = Field(description="Demand class of the target.")
     significance: SignificanceProvenance = Field(
@@ -159,6 +162,10 @@ class InputScreenResult(BaseModel):
     tie_break: TieBreakProvenance | None = Field(
         default=None,
         description="How repeated target values were separated; None if no value repeats.",
+    )
+    trend_removal: TrendRemovalProvenance | None = Field(
+        default=None,
+        description="How slow trends were removed before the tests; None if they were not.",
     )
 
     def drivers(self, *verdicts: ScreenVerdict) -> tuple[str, ...]:

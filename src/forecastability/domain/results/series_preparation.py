@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+TrendOperation = Literal["ratio", "difference", "unchanged"]
+
 
 class TieBreakProvenance(BaseModel):
     """How repeated values of the target were separated before the tests."""
@@ -30,4 +32,42 @@ class TieBreakProvenance(BaseModel):
     random_state: int = Field(description="Seed of the noise.")
 
 
-__all__ = ["TieBreakProvenance"]
+class DriverTrendOperation(BaseModel):
+    """What trend removal did to one driver."""
+
+    model_config = ConfigDict(frozen=True)
+
+    driver: str = Field(description="Driver name.")
+    operation: TrendOperation = Field(
+        description=(
+            "'ratio': divided by its trailing mean. 'difference': trailing mean subtracted. "
+            "'unchanged': values as given, because it has few distinct values."
+        )
+    )
+
+
+class TrendRemovalProvenance(BaseModel):
+    """How slow trends were removed from the series before the tests."""
+
+    model_config = ConfigDict(frozen=True)
+
+    method: Literal["trailing_mean"] = Field(
+        default="trailing_mean",
+        description="Each value against the mean of the latest values, its own included.",
+    )
+    window: int = Field(ge=1, description="Values in each trailing mean.")
+    rows_dropped: int = Field(
+        ge=0, description="First rows dropped from every series, which lack a full window."
+    )
+    target_operation: TrendOperation = Field(description="What was done to the target.")
+    driver_operations: tuple[DriverTrendOperation, ...] = Field(
+        description="What was done to each driver, in input order."
+    )
+
+
+__all__ = [
+    "DriverTrendOperation",
+    "TieBreakProvenance",
+    "TrendOperation",
+    "TrendRemovalProvenance",
+]

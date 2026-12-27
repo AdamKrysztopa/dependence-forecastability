@@ -28,6 +28,7 @@ from forecastability.adapters.rendering.input_screen import (
 )
 from forecastability.domain.results.input_screen import ScreenCaution, ScreenReason
 from forecastability.services.tie_break_service import break_ties
+from forecastability.services.trend_removal_service import remove_slow_trend
 from forecastability.use_cases import run_input_screen as _public_use_case
 from forecastability.utils.synthetic import DemandPanelTruth
 
@@ -335,6 +336,48 @@ def test_tied_target_is_deterministic_across_workers() -> None:
     assert screen(2) == serial
 
 
+def test_trend_removal_is_recorded_and_equals_screening_the_processed_series() -> None:
+    rng = np.random.default_rng(6)
+    level = np.linspace(0, 100, 150)
+    target = np.round(200 + level + 5 * _ar1(rng, 150, 0.6))
+    drivers = {
+        "price": 50 + level + _ar1(rng, 150, 0.6),
+        "flag": (rng.random(150) < 0.2).astype(float),
+    }
+    settings = {
+        "horizon": 2,
+        "availability": dict.fromkeys(drivers, DriverAvailability()),
+        "max_lag": 5,
+    }
+    result = run_input_screen(target, drivers, trend_removal="trailing_mean", **settings)  # ty: ignore[invalid-argument-type]
+    processed = remove_slow_trend(target, drivers, max_lag=5)
+    assert result.trend_removal == processed.provenance
+    assert result.trend_removal is not None
+    assert (result.trend_removal.window, result.trend_removal.rows_dropped) == (28, 27)
+    assert result.trend_removal.driver_operations[1].operation == "unchanged"
+    assert result.n_observations == 150 - 27
+    assert InputScreenResult.model_validate_json(result.model_dump_json()) == result
+
+    again = run_input_screen(processed.target, processed.drivers, **settings)  # ty: ignore[invalid-argument-type]
+    assert again.rows == result.rows
+    assert again.tie_break == result.tie_break
+
+
+def test_trend_removal_keeps_the_intermittent_cap() -> None:
+    rng = np.random.default_rng(5)
+    booked = rng.normal(size=400)
+    result = run_input_screen(
+        np.where(booked > 0.4, np.round(10 + 4 * booked), 0.0),
+        {"booked": booked},
+        horizon=2,
+        availability={"booked": DriverAvailability(role="known_future")},
+        max_lag=4,
+        trend_removal="trailing_mean",
+    )
+    assert result.demand_pattern.pattern == "intermittent"
+    assert result.rows[0].reason == "intermittent_target"
+
+
 @pytest.mark.slow
 def test_family_wise_error_on_unrelated_drivers() -> None:
     """At a true rate of 0.05, more than 6 of 40 has a probability of 0.3%."""
@@ -364,6 +407,8 @@ def test_family_wise_error_on_unrelated_drivers() -> None:
         ({"max_lag": 60}, "at least 111"),
         ({"n_jobs": 0}, "n_jobs"),
         ({"significance_correction": "bh"}, "significance_correction"),
+        ({"trend_removal": "centred_mean"}, "trend_removal"),
+        ({"trend_removal": "trailing_mean", "max_lag": 23}, "at least 119"),
     ],
 )
 def test_invalid_settings_are_rejected(changes: dict[str, object], message: str) -> None:
@@ -392,6 +437,7 @@ def test_screen_composes_use_cases_and_pure_services_only() -> None:
         "forecastability.services.driver_signal_service",
         "forecastability.services.screen_verdict_service",
         "forecastability.services.tie_break_service",
+        "forecastability.services.trend_removal_service",
         "forecastability.use_cases.run_covariant_analysis",
     }
 
@@ -418,9 +464,20 @@ def test_result_round_trips_through_json(result: InputScreenResult) -> None:
     assert InputScreenResult.model_validate_json(result.model_dump_json()) == result
 
 
-def test_provenance_fields_default_to_none(result: InputScreenResult) -> None:
-    assert "tie_break" not in EXPECTED.read_text(encoding="utf-8")
+def test_provenance_fields_default_to_none(
+    result: InputScreenResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frozen = EXPECTED.read_text(encoding="utf-8")
+    assert "tie_break" not in frozen and "trend_removal" not in frozen
     assert result.tie_break is None
+    assert result.trend_removal is None
+
+    def not_called(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("trend removal must not run by default")
+
+    module = inspect.getmodule(_public_use_case)
+    assert module is not None
+    monkeypatch.setattr(module, "remove_slow_trend", not_called)
     rng = np.random.default_rng(0)
     fresh = run_input_screen(
         rng.normal(size=100),
@@ -430,6 +487,8 @@ def test_provenance_fields_default_to_none(result: InputScreenResult) -> None:
         max_lag=2,
     )
     assert fresh.tie_break is None
+    assert fresh.trend_removal is None
+    assert fresh.n_observations == 100
 
 
 def test_contract_exports_cleared_drivers_at_legal_lags(
