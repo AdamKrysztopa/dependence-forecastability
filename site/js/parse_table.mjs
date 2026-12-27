@@ -2,6 +2,7 @@ const MISSING = /^(|-|–|#?n\/a|na|nan|null|#[a-z0-9/]+[!?])$/i;
 const SPACES = /[\s\u00a0\u2009\u202f]/g;
 const AFFIX = /^([$€£¥])?(.*?)(%|€|£|\$|zł|PLN|EUR|USD|GBP)?$/i;
 const DAY = 86_400_000;
+const MONTH_NAMES = monthNames(["en", "pl", "de", "fr", "es", "it"]);
 
 export class TableParseError extends Error {
   constructor(code, { column = null, row = null, ...details } = {}) {
@@ -20,7 +21,7 @@ export function parseTable(input) {
   if (/^PK\x03\x04/.test(text)) throw new TableParseError("spreadsheet_file");
   if (text.includes("\u0000")) throw new TableParseError("binary_file");
 
-  const { header, rows } = readGrid(text.replace(/^\ufeff/, ""));
+  const { header, rows, emptyRows } = readGrid(text.replace(/^\ufeff/, ""));
   const cells = header.map((name, index) => ({
     name,
     raw: rows.map((row) => (row[index] ?? "").trim()),
@@ -57,6 +58,10 @@ export function parseTable(input) {
         numeric.push({ name, tokens });
       } else {
         const numbers = tokens.filter((token) => token?.readings).length;
+        if (filled.filter(looksLikeDate).length * 2 > filled.length) {
+          const row = raw.findIndex((value) => looksLikeDate(value) && !splitDate(value));
+          throw new TableParseError("date_unsupported", { column: name, row: row + 1, value: raw[row] });
+        }
         ignored.push({
           name,
           reason: numbers * 2 > filled.length ? "mixed" : "text",
@@ -73,7 +78,7 @@ export function parseTable(input) {
     throw new TableParseError("too_few_numeric_columns", { count: numeric.length, ignored });
   }
   const { columns, decimals } = resolveNumbers(numeric);
-  return { columns, dateColumn, ignored, rowCount: rows.length, layout, decimals };
+  return { columns, dateColumn, ignored, rowCount: rows.length, emptyRows, layout, decimals };
 }
 
 export function decodeBytes(input) {
@@ -110,18 +115,21 @@ function readGrid(source) {
     try {
       records = splitRecords(text, candidate);
     } catch (error) {
-      failure ??= error;
+      // The delimiter that reads furthest is the likeliest one, so its error is the useful one.
+      if (!failure || error.details.position > failure.details.position) failure = error;
       continue;
     }
     const blank = (record) => record.every((cell) => !cell.trim());
-    while (records.length && blank(records.at(-1))) records.pop();
+    // Excel selections often reach below the table. Only rows with separators are worth reporting.
+    let emptyRows = 0;
+    while (records.length && blank(records.at(-1))) emptyRows += records.pop().length > 1 ? 1 : 0;
     const start = records.findIndex((record) => !blank(record));
     if (start === -1) throw new TableParseError("empty_input");
     const header = records[start].map((cell) => cell.trim());
     if (header.length < 2) continue;
     const rows = records.slice(start + 1);
     const long = rows.findIndex((row) => row.slice(header.length).some((cell) => cell.trim()));
-    const grid = { header, rows, long };
+    const grid = { header, rows, long, emptyRows };
     if (long === -1) {
       best = grid;
       break;
@@ -143,6 +151,7 @@ function splitRecords(text, delimiter) {
   let record = [];
   let cell = "";
   let quoted = false;
+  let closed = false;
   let openedAt = 0;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
@@ -151,22 +160,32 @@ function splitRecords(text, delimiter) {
       else if (text[index + 1] === '"') {
         cell += '"';
         index += 1;
-      } else quoted = false;
+      } else {
+        quoted = false;
+        closed = true;
+      }
+    } else if (closed && char !== delimiter && char !== "\n" && char !== "\r") {
+      const header = records.findIndex((cells) => cells.some((value) => value.trim()));
+      const position = index;
+      if (header === -1) throw new TableParseError("header_quote", { position });
+      throw new TableParseError("row_quote", { row: records.length - header, position });
     } else if (char === '"' && cell === "") {
       quoted = true;
       openedAt = records.length + 1;
     } else if (char === delimiter) {
       record.push(cell);
       cell = "";
+      closed = false;
     } else if (char === "\n" || char === "\r") {
       if (char === "\r" && text[index + 1] === "\n") index += 1;
       record.push(cell);
       records.push(record);
       record = [];
       cell = "";
+      closed = false;
     } else cell += char;
   }
-  if (quoted) throw new TableParseError("unclosed_quote", { row: openedAt });
+  if (quoted) throw new TableParseError("unclosed_quote", { row: openedAt, position: text.length });
   if (cell || record.length) records.push([...record, cell]);
   return records;
 }
@@ -279,13 +298,42 @@ function failsAt(tokens, decimal) {
   });
 }
 
+/** Month names, long and short, alone and as they stand beside a day (Polish and others differ). */
+function monthNames(locales) {
+  const names = new Set();
+  for (const locale of locales) {
+    for (const month of ["long", "short"]) {
+      for (const options of [{ month }, { month, day: "numeric" }]) {
+        const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+        for (let index = 0; index < 12; index += 1) {
+          const { value } = format.formatToParts(Date.UTC(2024, index, 1)).find(({ type }) => type === "month");
+          names.add(value.toLowerCase().replace(".", ""));
+        }
+      }
+    }
+  }
+  return names;
+}
+
+/** Whether a cell is a date to a reader, in a supported format or not. */
+function looksLikeDate(value) {
+  if (splitDate(value)) return true;
+  // 3/1/2025 1:00 PM; 01.03.25; 2025-03-01 12:00 CET
+  if (/^(\d{4}([-/. ])\d{1,2}\2\d{1,2}|\d{1,2}([-/. ])\d{1,2}\3(\d{4}|\d{2}))(?!\d)/.test(value)) return true;
+  // 20250301T1200; 2025-W09; 2025 Q1; Q1 2025
+  if (/^\d{8}[T ]\d{4}|^\d{4}[- ]?[WQ]\d{1,2}\b|^[WQ]\d{1,2}[- /]?\d{4}$/i.test(value)) return true;
+  const words = value.toLowerCase().match(/\p{L}+|\d+/gu) ?? [];
+  return words.some((word) => MONTH_NAMES.has(word)) && words.some((word) => /^(\d{1,2}|\d{4})$/.test(word));
+}
+
+/** time: [hour, minute, second, fraction digits, offset], each possibly undefined. */
 function splitDate(value) {
   const match =
-    /^(\d{4})([-/.])(\d{1,2})(?:\2(\d{1,2}))?(?:[T ]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.0+)?)?Z?)?$/.exec(value);
+    /^(\d{4})([-/.])(\d{1,2})(?:\2(\d{1,2}))?(?:(?:T| +)(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(?: *(Z|[+-]\d{2}(?::?\d{2})?))?)?$/i.exec(value);
   if (match) {
     // "2024.12" is a number; only a dash or slash makes year-month a date.
     if (match[4] === undefined && match[2] === ".") return null;
-    return { order: "ymd", parts: [match[1], match[3], match[4] ?? 1], time: match.slice(5, 8) };
+    return { order: "ymd", parts: [match[1], match[3], match[4] ?? 1], time: match.slice(5, 10) };
   }
   const local =
     /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
@@ -314,38 +362,60 @@ function readDates(column, raw) {
     throw new TableParseError("date_ambiguous", { column, row: index + 1, value: raw[index] });
   }
 
-  const dates = split.map(({ order, parts, time }, index) => {
+  const zoned = Boolean(split[0].time[4]);
+  const stamps = split.map(({ order, parts, time }, index) => {
     const numbers = parts.map(Number);
     const [year, month, day] =
       order === "ymd" ? numbers
       : order === "dmy" || dayFirst ? [numbers[2], numbers[1], numbers[0]]
       : [numbers[2], numbers[0], numbers[1]];
-    const [hour, minute, second] = time.map((part) => Number(part ?? 0));
-    const stamp = Date.UTC(year, month - 1, day, hour, minute, second);
-    const date = new Date(stamp);
-    if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23) {
+    const [hour, minute, second] = time.slice(0, 3).map((part) => Number(part ?? 0));
+    const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+    const offset = readOffset(time[4]);
+    if (
+      date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23 || minute > 59
+      || second > 59 || offset === null || Boolean(time[4]) !== zoned
+    ) {
       throw new TableParseError("date_invalid", {
         column, row: index + 1, value: raw[index],
       });
     }
-    return date;
+    // Whole microseconds, which stay exact in a double.
+    const fraction = Number((time[3] ?? "").slice(0, 6).padEnd(6, "0"));
+    return { date, fraction, instant: (date.getTime() - offset * 60_000) * 1000 + fraction };
   });
 
-  checkSequence(column, raw, dates);
-  const daily = dates.every((date) => date.getTime() % DAY === 0);
-  return dates.map((date) => date.toISOString().slice(0, daily ? 10 : 16).replace("T", " "));
+  checkSequence(column, raw, stamps);
+  const every = (size) => stamps.every(({ date, fraction }) => !fraction && date.getTime() % size === 0);
+  const length = every(DAY) ? 10 : every(60_000) ? 16 : 19;
+  return stamps.map(({ date, fraction }) => {
+    const text = date.toISOString().slice(0, length).replace("T", " ");
+    return fraction ? `${text}.${String(fraction).padStart(6, "0").replace(/0+$/, "")}` : text;
+  });
 }
 
-function checkSequence(column, raw, dates) {
-  for (let index = 1; index < dates.length; index += 1) {
-    const step = dates[index] - dates[index - 1];
+/** Minutes east of UTC, or null if there is no such offset. */
+function readOffset(text) {
+  if (!text || /^z$/i.test(text)) return 0;
+  const [hours, minutes] = [Number(text.slice(1, 3)), Number(text.slice(3).replace(":", ""))];
+  if (hours > 14 || minutes > 59) return null;
+  return (text[0] === "-" ? -1 : 1) * (hours * 60 + minutes);
+}
+
+function checkSequence(column, raw, stamps) {
+  for (let index = 1; index < stamps.length; index += 1) {
+    const step = stamps[index].instant - stamps[index - 1].instant;
     if (step > 0) continue;
     throw new TableParseError(step === 0 ? "date_duplicate" : "date_order", {
       column, row: index + 1, value: raw[index],
     });
   }
-  const months = calendarMonths(dates);
-  const steps = months ?? dates.slice(1).map((date, index) => date - dates[index]);
+  // One time of day in all rows means whole days, which clock changes make 23 or 25 hours long.
+  const dates = stamps.map(({ date }) => date);
+  const sameTime = stamps.every(({ date, fraction }) =>
+    date.getTime() % DAY === dates[0].getTime() % DAY && fraction === stamps[0].fraction);
+  const points = sameTime ? dates.map(Number) : stamps.map(({ instant }) => instant);
+  const steps = (sameTime && calendarMonths(dates)) || points.slice(1).map((point, index) => point - points[index]);
   const expected = mostCommon(steps);
   const broken = steps.findIndex((step) => step !== expected);
   if (broken === -1) return;

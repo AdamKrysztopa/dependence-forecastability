@@ -2,6 +2,7 @@ import { hatch, lagRanges, percent, signalStrip, svgElement } from "./chart.mjs"
 import { fill, strings } from "./strings.mjs";
 
 const PREVIEW_ROWS = 8;
+const PREVIEW_DIGITS = 6;
 const VERDICT_ICONS = {
   use: ["M3 8.5 L6.5 12 L13 4.5"],
   use_with_caution: ["M1.5 7.5 L4.5 10.5 L9.5 4", "M11.5 8.5 L15 14.5 L8 14.5 Z"],
@@ -49,7 +50,7 @@ export function renderSheet(container, table) {
     if (kind === "date") return table.dateColumn.values[row];
     if (kind === "ignored") return raw[row];
     const value = numbers.get(name)[row];
-    return value === null ? null : String(Number(value.toPrecision(12)));
+    return value === null ? null : String(Number.isInteger(value) ? value : Number(value.toPrecision(PREVIEW_DIGITS)));
   };
 
   const letters = element("tr", { "aria-hidden": "true", children: [element("td", { class: "sheet-corner" })] });
@@ -58,7 +59,7 @@ export function renderSheet(container, table) {
     const quiet = column.kind === "ignored" ? " is-ignored" : "";
     letters.append(element("td", { class: "sheet-letter", text: columnLetter(index) }));
     const header = element("th", {
-      class: `sheet-name kind-${column.kind}${quiet}`, scope: "col", text: column.name,
+      class: `sheet-name kind-${column.kind}${quiet}`, scope: "col", children: breakable(column.name),
     });
     if (quiet) header.append(element("span", { class: "sheet-note", text: strings.previewIgnored }));
     names.append(header);
@@ -106,6 +107,7 @@ export function renderTableSummary(container, table) {
   if (table.decimals?.length === 1 && table.decimals[0] === ",") {
     parts.push(strings.summaryDecimalComma);
   }
+  if (table.emptyRows) parts.push(fill(strings.summaryEmptyRows, { count: table.emptyRows }));
   const children = [element("p", { text: parts.join(" ") })];
   if (table.ignored.length) {
     children.push(
@@ -191,8 +193,8 @@ export function createRuler(container, names, onChange) {
   );
 
   return {
-    /** state: { horizon, maxLag, target, options: Map(name -> { role, delay }) } */
-    update({ horizon, maxLag, target, options }) {
+    /** state: { horizon, maxLag, maxLagLimit, target, options: Map(name -> { role, delay }) } */
+    update({ horizon, maxLag, maxLagLimit = Infinity, target, options }) {
       const inputs = rows.filter(({ name }) => name !== target);
       const delays = inputs.map(({ name }) => options.get(name))
         .filter(({ role, delay }) => role === "delayed" && delay > 0).map(({ delay }) => delay);
@@ -212,7 +214,8 @@ export function createRuler(container, names, onChange) {
         row.row.classList.toggle("is-skipped", role === "skip");
         row.sentence.textContent = fill(strings.rulerItems[role], { name: row.name, lag, delay: known.delay });
         const unreachable = role !== "skip" && lag > maxLag;
-        row.warning.textContent = unreachable ? fill(strings.outOfReach, { lag, maxLag }) : "";
+        const warning = lag > maxLagLimit ? strings.outOfReachLimit : strings.outOfReach;
+        row.warning.textContent = unreachable ? fill(warning, { lag, maxLag, maximum: maxLagLimit }) : "";
         row.warning.hidden = !unreachable;
         drawBand(row.track, known, horizon, span);
       }
@@ -312,7 +315,7 @@ const formatCorrelation = (value) => value.toFixed(2).replace("-", "\u2212");
  * options.pending  input names without a verdict yet.
  * options.stopped  whether the pending inputs will stay without one.
  * options.timing   { total, engine } in seconds, for the footer.
- * options.actions  { downloadChecklist, downloadResult, copyCall }
+ * options.actions  { downloadChecklist, downloadResult, copyCall, downloadTable }
  */
 export function renderResult(container, view, options = {}) {
   const { example = null, pending = [], stopped = false, timing = null, actions = null } = options;
@@ -558,7 +561,7 @@ function limitsSection() {
   });
 }
 
-function actionRow(view, { downloadChecklist, downloadResult, copyCall }) {
+function actionRow(view, { downloadChecklist, downloadResult, copyCall, downloadTable }) {
   const button = (text, action) => {
     const node = element("button", { type: "button", class: "button", text });
     node.addEventListener("click", action);
@@ -578,7 +581,7 @@ function actionRow(view, { downloadChecklist, downloadResult, copyCall }) {
       status.textContent = copied ? strings.copyDone : strings.copyFailed;
       fallback.hidden = copied;
       if (!copied) fallback.select();
-    }));
+    }), button(strings.downloadTable, downloadTable));
   }
   return element("div", {
     class: "part", children: [element("div", { class: "actions", children: buttons }), status, fallback],

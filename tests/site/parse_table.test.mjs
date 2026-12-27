@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseTable, TableParseError } from "../../site/js/parse_table.mjs";
+import { tableCsv } from "../../site/js/table_csv.mjs";
 
 const lines = (...rows) => rows.join("\n");
 const fails = (input, code, where = {}) =>
@@ -122,8 +123,8 @@ test("empty cells become missing and short rows are padded", () => {
   assert.deepEqual(columns.map(({ values }) => values), [[1, 4, null], [null, 5, 6], [3, null, 7]]);
 });
 
-test("trailing blank rows and columns are dropped, blank rows inside are kept", () => {
-  const table = parseTable("a\tb\t\n1\t2\t\n\t\t\n3\t4\t\n\t\t\n\n");
+test("trailing empty lines and blank columns are dropped, blank rows inside are kept", () => {
+  const table = parseTable("a\tb\t\n1\t2\t\n\t\t\n3\t4\t\n\n  \n");
   assert.deepEqual(table.columns.map(({ values }) => values), [[1, null, 3], [2, null, 4]]);
 });
 
@@ -169,4 +170,98 @@ test("file encodings", () => {
   const utf16 = new Uint8Array([0xff, 0xfe, ...[..."a\tb\n1\t2"].flatMap((c) => [c.charCodeAt(0), 0])]);
   assert.deepEqual(parseTable(utf16).columns[1].values, [2]);
   assert.equal(parseTable("\ufeffa,b\n1,2").columns[0].name, "a");
+});
+
+const stamped = (...stamps) => lines("time;a;b", ...stamps.map((stamp) => `${stamp};1;2`));
+
+test("ISO 8601 date-times are read as the date column", () => {
+  const read = (...stamps) => parseTable(stamped(...stamps)).dateColumn?.values;
+  assert.deepEqual(
+    read("2025-03-01T12:00:00+00:00", "2025-03-01T13:00:00+00:00"), ["2025-03-01 12:00", "2025-03-01 13:00"],
+  );
+  assert.deepEqual(read("2025-03-01T12:00Z", "2025-03-01T13:00Z").length, 2);
+  assert.deepEqual(read("2025-03-01 12:00:00.000+0100", "2025-03-01 13:00:00.000+0100").length, 2);
+  assert.deepEqual(
+    read("2025-03-01T12:00:00.25", "2025-03-01T12:00:00.5"), ["2025-03-01 12:00:00.25", "2025-03-01 12:00:00.5"],
+  );
+  assert.deepEqual(read("2025-03-01 12:00:10", "2025-03-01 12:00:20"), ["2025-03-01 12:00:10", "2025-03-01 12:00:20"]);
+  assert.deepEqual(read("2025-03-01T00:00:00Z", "2025-03-02T00:00:00Z"), ["2025-03-01", "2025-03-02"]);
+});
+
+test("date-times get the same checks as dates", () => {
+  fails(stamped("2025-03-01T12:00:00+00:00", "2025-03-01T11:00:00+00:00"), "date_order", { column: "time", row: 2 });
+  fails(stamped("2025-03-01T12:00Z", "2025-03-01T13:00Z", "2025-03-01T13:00Z"), "date_duplicate", { row: 3 });
+  fails(
+    stamped("2025-03-01T12:00Z", "2025-03-01T13:00Z", "2025-03-01T14:00Z", "2025-03-01T16:00Z"), "date_gap", { row: 4 },
+  );
+  fails(stamped("2025-03-01T12:00Z", "2025-03-01T12:75Z"), "date_invalid", { row: 2 });
+  fails(stamped("2025-03-01T12:00+99:00", "2025-03-01T13:00+00:00"), "date_invalid", { row: 1 });
+  fails(stamped("2025-03-01T12:00Z", "2025-03-01T13:00"), "date_invalid", { row: 2 });
+});
+
+test("date-times with offsets are compared as instants", () => {
+  fails(stamped("2025-03-01T12:00+00:00", "2025-03-01T13:00+01:00"), "date_duplicate", { row: 2 });
+  fails(stamped("2025-03-01T12:00+00:00", "2025-03-01T13:00+02:00"), "date_order", { row: 2 });
+  const autumn = ["2025-10-26T01:00+02:00", "2025-10-26T02:00+02:00", "2025-10-26T02:00+01:00", "2025-10-26T03:00+01:00"];
+  assert.equal(parseTable(stamped(...autumn)).dateColumn.values.length, 4);
+});
+
+test("daily local midnights stay evenly spaced across a clock change", () => {
+  const days = ["2025-03-29T00:00+01:00", "2025-03-30T00:00+01:00", "2025-03-31T00:00+02:00", "2025-04-01T00:00+02:00"];
+  assert.equal(parseTable(stamped(...days)).dateColumn.values.at(-1), "2025-04-01");
+});
+
+test("dates in an unsupported format stop instead of being ignored", () => {
+  for (const pair of [
+    ["3/1/2025 1:00 PM", "3/1/2025 2:00 PM"], ["1 Mar 2025", "2 Mar 2025"], ["Sat, 01 Mar 2025 12:00:00 GMT", "x"],
+    ["1 marca 2025", "2 marca 2025"], ["mar-25", "kwi-25"], ["2025-03-01 12:00 CET", "2025-03-01 13:00 CET"],
+    ["20250301T120000Z", "20250301T130000Z"], ["2025-W09", "2025-W10"], ["Q1 2025", "Q2 2025"], ["01/03/25", "02/03/25"],
+  ].map(([first, second]) => (second === "x" ? [first, first] : [first, second]))) {
+    fails(stamped(...pair), "date_unsupported", { column: "time", row: 1, value: pair[0] });
+  }
+  for (const text of ["Market 2024", "Shop 12", "SKU-10-A", "12:00", "maybe"]) {
+    assert.equal(parseTable(stamped(text, text)).ignored[0].reason, "text", text);
+  }
+});
+
+test("trailing rows with every cell empty are dropped and counted", () => {
+  for (const text of ["a,b\n1,2\n,\n,\n", "a;b\n1;2\n;\n ; ", "a\tb\n1\t2\n\t\n\n\t\n\n"]) {
+    const { columns, rowCount, emptyRows } = parseTable(text);
+    assert.deepEqual([rowCount, emptyRows, columns.map(({ values }) => values)], [1, 2, [[1], [2]]], text);
+  }
+  assert.equal(parseTable("a,b\n1,2\n\n").emptyRows, 0);
+  fails(",\n,\n", "empty_input");
+});
+
+test("an empty row followed by a filled one is kept as missing", () => {
+  const { columns, emptyRows } = parseTable("a,b\n1,2\n,\n3,4\n");
+  assert.deepEqual([emptyRows, columns.map(({ values }) => values)], [0, [[1, null, 3], [2, null, 4]]]);
+});
+
+test("a partly empty last row is kept as missing", () => {
+  const { columns, emptyRows } = parseTable("a,b\n1,2\n3,\n");
+  assert.deepEqual([emptyRows, columns.map(({ values }) => values)], [0, [[1, 3], [2, null]]]);
+});
+
+test("text after a closing quotation mark stops and names the row", () => {
+  fails('a,b\n"1"2,3\n', "row_quote", { row: 1 });
+  fails('a,b\n"1",3\n"1"2,3\n', "row_quote", { row: 2 });
+  fails('a;b\n1;3\n4;"1" \n', "row_quote", { row: 2 });
+  fails('"a"x,b\n1,2\n', "header_quote");
+  assert.deepEqual(parseTable('"a ""x""",b\r\n"1","2"\r\n').columns.map(({ name }) => name), ['a "x"', "b"]);
+});
+
+test("the table as read survives a round trip through the CSV", () => {
+  const values = [0.1 + 0.2, -1 / 3, 1e21, 5e-324, 1.7976931348623157e308, 123456789.12345679, 1e-7, null, 0, 12];
+  const columns = [
+    { name: 'price, "net"', values }, { name: "sales; größe", values: [...values].reverse() },
+    { name: "promo", values: values.map((_, row) => (row < 9 ? row % 2 : null)) },
+  ];
+  const text = tableCsv({ columns, target: "promo" });
+  assert.equal(text.split("\n")[0], '"price, ""net""",sales; größe,promo');
+  assert.ok(text.endsWith("\n"));
+  const read = parseTable(text).columns;
+  assert.deepEqual(read.map(({ name }) => name), columns.map(({ name }) => name));
+  read.forEach((column, index) => column.values.forEach((value, row) =>
+    assert.ok(Object.is(value, columns[index].values[row]), `${column.name}, row ${row + 1}`)));
 });

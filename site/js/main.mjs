@@ -1,11 +1,13 @@
 import { cancel, downloadSize, exampleTable, prepare, screenTable } from "./engine.mjs";
 import { parseTable, TableParseError } from "./parse_table.mjs";
 import { fill, strings } from "./strings.mjs";
+import { tableCsv } from "./table_csv.mjs";
 import {
   applyStrings, createRuler, renderResult, renderSheet, renderTableSummary, showMessage,
 } from "./view.mjs";
 
 const DEFAULT_MAX_LAG = 40;
+const MAX_LAG_LIMIT = 400;
 const EMPTY_VIEW = { status: "screened", rows: [], withheld: [], result: {} };
 const byId = (id) => document.getElementById(id);
 
@@ -16,6 +18,7 @@ const state = {
   horizon: 7,
   maxLag: DEFAULT_MAX_LAG,
   maxLagChosen: false,
+  maxLagLimit: MAX_LAG_LIMIT,
   trend: true,
   options: new Map(),
   run: null,
@@ -141,12 +144,15 @@ function openPasteArea() {
 // Step 2
 
 function refreshSetup() {
-  if (!state.maxLagChosen) state.maxLag = Math.max(DEFAULT_MAX_LAG, state.horizon || 0);
+  if (!state.maxLagChosen) {
+    state.maxLag = Math.min(MAX_LAG_LIMIT, Math.max(DEFAULT_MAX_LAG, state.horizon || 0));
+  }
   const maxLag = byId("max-lag");
   if (document.activeElement !== maxLag) maxLag.value = Number.isNaN(state.maxLag) ? "" : state.maxLag;
   if (isCount(state.horizon)) {
     maxLag.min = smallestMaxLag();
-    byId("max-lag-help").textContent = fill(strings.maxLagHelp, { minimum: smallestMaxLag() });
+    byId("max-lag-help").textContent =
+      `${fill(strings.maxLagHelp, { minimum: smallestMaxLag() })} ${fill(strings.maxLagLimit, { maximum: MAX_LAG_LIMIT })}`;
     ruler.update(state);
   }
   if (isCount(state.maxLag)) {
@@ -163,9 +169,15 @@ const testedInputs = () => state.table.columns
 /** The first problem as { text, control }, or null. */
 function setupProblem() {
   if (!isCount(state.horizon)) return { text: strings.setupErrors.horizon, control: byId("horizon") };
+  if (state.horizon > MAX_LAG_LIMIT) {
+    return { text: fill(strings.setupErrors.horizonLimit, { maximum: MAX_LAG_LIMIT }), control: byId("horizon") };
+  }
   if (!isCount(state.maxLag) || state.maxLag < smallestMaxLag()) {
     const text = fill(strings.setupErrors.maxLag, { minimum: smallestMaxLag() });
     return { text, control: byId("max-lag") };
+  }
+  if (state.maxLag > MAX_LAG_LIMIT) {
+    return { text: fill(strings.setupErrors.maxLagLimit, { maximum: MAX_LAG_LIMIT }), control: byId("max-lag") };
   }
   const inputs = testedInputs();
   if (!inputs.length) return { text: strings.setupErrors.noInputs };
@@ -258,7 +270,7 @@ async function run(started) {
       total: (performance.now() - started) / 1000,
       engine: (current.screeningFrom - started) / 1000,
     };
-    renderResult(byId("result"), view, { example, timing, actions: resultActions(view) });
+    renderResult(byId("result"), view, { example, timing, actions: resultActions(view, request) });
     state.shown = signature;
     byId("stale-notice").hidden = signature === JSON.stringify(buildRequest());
     endRun(view.status === "screened" ? strings.progressDone : "");
@@ -285,7 +297,7 @@ function stopRun() {
   Promise.resolve(cancel()).catch(() => {});
 }
 
-function resultActions(view) {
+function resultActions(view, request) {
   const download = (name, type, text) => {
     const url = URL.createObjectURL(new Blob([text], { type }));
     const link = document.createElement("a");
@@ -297,6 +309,7 @@ function resultActions(view) {
   return {
     downloadChecklist: () => download(strings.checklistFile, "text/markdown", view.checklist_markdown),
     downloadResult: () => download(strings.resultFile, "application/json", JSON.stringify(view.result, null, 2)),
+    downloadTable: () => download(strings.tableFile, "text/csv", tableCsv(request)),
     async copyCall() {
       try {
         await navigator.clipboard.writeText(view.python_call);

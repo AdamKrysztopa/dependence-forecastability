@@ -20,7 +20,7 @@ const ruler = createRuler(byId("ruler"), names, (name, option) => {
 ruler.update(state);
 
 const none = () => {};
-const actions = { downloadChecklist: none, downloadResult: none, copyCall: async () => false };
+const actions = { downloadChecklist: none, downloadResult: none, downloadTable: none, copyCall: async () => false };
 renderResult(byId("result"), view, { timing: { total: 48.2, engine: 9.6 }, actions });
 
 const done = 3;
