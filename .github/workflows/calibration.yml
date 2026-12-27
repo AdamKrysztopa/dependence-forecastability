@@ -1,0 +1,59 @@
+name: Input screen calibration
+
+on:
+  schedule:
+    - cron: "17 3 * * 0" # Sundays, 03:17 UTC
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/forecastability/use_cases/run_input_screen.py"
+      - "src/forecastability/services/tie_break_service.py"
+      - "src/forecastability/services/trend_removal_service.py"
+      - "src/forecastability/services/driver_signal_service.py"
+      - "src/forecastability/services/significance_correction_service.py"
+      - "src/forecastability/services/significance_service.py"
+      - "src/forecastability/services/screen_verdict_service.py"
+      - "src/forecastability/services/diagnostics/surrogates.py"
+      - "src/forecastability/metrics/**"
+      - "tests/test_input_screen_calibration.py"
+      - "pyproject.toml"
+      - "uv.lock"
+
+concurrency:
+  group: calibration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  calibration:
+    name: Full calibration tier
+    runs-on: ubuntu-latest
+    # About 10 minutes on 12 cores; hosted runners have fewer.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Sync development dependencies
+        run: |
+          set -euo pipefail
+          uv sync --dev --all-extras
+
+      - name: Run full calibration tier
+        run: uv run pytest -q -ra -n auto -m calibration

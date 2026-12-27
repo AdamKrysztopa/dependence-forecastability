@@ -280,7 +280,7 @@ Growth series were logged before the filter in this table only. Trailing and cen
 | --- | --- |
 | Each case (linear, walk, growth), each role: at most 3 of 40 | 0.07% |
 | Three cases together, each role: at most 5 of 120 | 0.14% |
-| Step flag, both trend types, each: at most 3 of 40 | 0.07% |
+| Step flag, both trend types, each role: at most 3 of 40 (full tier only) | 0.07% |
 
 - Roles are `known_future` and `past_only`. With removal off, linear and growth must each exceed 30 of 40 significant at `max_lag=21`. Verdicts are not counted: for `past_only` the redundancy rule hides most false signals (2 and 10 of 40 not excluded, against 38 and 40 significant).
 - Each trending case draws from its own seed stream, keyed by the case index and not by a value that two cases can share.
@@ -298,6 +298,8 @@ Growth series were logged before the filter in this table only. Trailing and cen
 | **Full calibration**, pytest marker `calibration` | All 40 seeds, including `max_lag=40` and the small-`max_lag` cases | Every bound in this section |
 
 - The every-gate tier is a regression check, not calibration evidence: with the tie fix off it catches only the counts shape (4 of 10).
+- If the every-gate tier fails, run the full tier and find the cause. Do not change seeds or bounds to pass.
+- The every-gate tie bound, 2 of 40 pooled, is met exactly with the fixed seeds. The statistician accepts this for a regression check.
 - Full calibration runs on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI.
 
 **Panel, seed 42, final rule.** 7 of 7 at `max_lag` 21 and 40. With growth or decline multiplied into every column: 5 of 7 with removal off, 7 of 7 with it on. On panel seeds 1–8 at `max_lag=21`, `filters_invoiced` was right 4 of 8 (plain, off), 5 of 8 (plain, on), 6 of 8 (trended, off), and 4 of 8 (trended, on).
@@ -417,6 +419,8 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 - The one bold element is the **availability ruler**: each input is a band on a shared time axis, solid where the real value is known, hatched where only a forecast is, with a line where the forecast is made. Verdict rows repeat it as a small signal-by-lag strip.
 - Options per input: "Known in advance", "Only as a forecast", "Only past values" (default), "Published late by N rows", "Do not test". Slow-trend removal is a visible checkbox, on by default. The largest lag sits under "Advanced".
 - Results: verdict table, "What was checked and changed", correlation against verdict, then downloads (checklist as Markdown, result as JSON) and "Copy the Python call". Elapsed time and package version are in the footer.
+- "Try the example" loads the example and starts screening at once.
+- The sheet preview numbers data rows from 1 and leaves the header unnumbered, so row numbers in messages match the preview.
 - Errors say what is wrong, where, and how to fix it. "Surrogate", "nats", "mutual information", and "p-value" appear only in the details view.
 - Page wording lives only in `strings.mjs`; all other wording comes from the wheel.
 - IBM Plex Sans is self-hosted with its licence as a text file. If the files cannot be obtained, system fonts are used and the hand-back says so.
@@ -425,7 +429,9 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 
 - Pyodide 314.0.8 with 8 packages (numpy, scipy, scikit-learn, pandas, pydantic, joblib, threadpoolctl, pyyaml) and their dependencies: 42.2 MB raw. No PyPI request is made.
 - Policy: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'`. `worker-src blob:` without `'self'` is first exercised by the end-to-end test.
-- Pool size is `min(4, hardwareConcurrency - 1, drivers)`, at least 1. Cancel terminates the workers. The runtime download starts on the first interaction, not on page load.
+- Pool size is `min(3, hardwareConcurrency - 1, drivers)`, at least 1, and 1 when the browser reports 4 GB of memory or less. After a run one worker stays loaded and the others are released.
+- Reason: four workers needed about 2.2 GB for the tab. Three peak at 1.74 GB and fall to 1.05 GB after the run; the example's last verdict comes at 37 s instead of 29 s (headless Chromium, 12-core Apple silicon, local files).
+- Cancel terminates the workers. The runtime download starts on the first interaction, not on page load.
 - The example uses `generate_demand_driver_panel(random_state=42)` with the panel's own horizon and `max_lag`, and trend removal on.
 
 **Acceptance criteria:**
@@ -513,22 +519,22 @@ No technical question is open. Two items are **owner-gated**:
 1. **Jitter size (confirm at release sign-off).** The owner approved a "very small" jitter. The statistician changed it to up to half the smallest gap between values, which is plus or minus 0.5 on whole-number sales. Evidence: with the very small jitter, 33 of 180 unrelated pairs still passed at $p \le .10$; with the new one, 17 of 180; 18 are expected. At the screen's default level the counts were 4 and 0 of 180, with 1.8 expected, which does not separate the two on its own. It loses no visible power on the integer target (19 against 20 of 40), and some on low counts (10 against 14 of 40). The work proceeds on the new rule. If the owner declines, F01, its bounds, and the documents change before release.
 2. **Publication.** Push, merge, tag, PyPI, Pages, and the announcement each wait for the owner's explicit go.
 
-**Sign-offs:** `statistician` — signed off 2026-12-27; `software_architect` — signed off 2026-12-27.
+**Sign-offs:** `statistician` — signed off 2026-12-27; `software_architect` — signed off 2026-12-27. Step-3 audit (tie-break): passed; step-4 audit (trend removal, calibration tiers): passed; boundary check (table screen, bridge): passed, schema frozen (2026-12-27).
 
 ## 6. Measurement record
 
-Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Spike values are from 2026-12-27 on Apple silicon, Pyodide under Node, before the new arithmetic existed. They do not count as release evidence.
+Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Spike values are from 2026-12-27 on Apple silicon, Pyodide under Node, before the new arithmetic existed. They do not count as release evidence. Neither do values marked "interim": they come from the implementation revision, and the analyst repeats them on the final revision. Pairs are `known_future` / `past_only`; tie shapes are in the order continuous, integer, counts, zero-heavy.
 
-| # | Measurement | Spike value | Release value |
+| # | Measurement | Spike or interim value | Release value |
 | --- | --- | --- | --- |
 | M1 | Tie-free results against the 0.6.0 wheel, byte comparison | – | Pending |
-| M2 | Differing floats, page against native: Apple silicon; Linux x86-64 | 0 of 326; not measured | Pending |
-| M3 | Example end to end in headless Chromium: one worker; pool | 61 s on one thread (53 s compute; native 31 s); pool not measured | Pending |
-| M4 | Tied-target false alarms, four shapes, of 40 | integer 12 of 40 in 0.6.0 | Pending |
-| M5 | Trending false alarms by case and role, `max_lag` 10, 21, 40 | section 2.4 | Pending |
+| M2 | Differing floats, page against native: Apple silicon; Linux x86-64 | Spike: 0 of 326. Interim: 0 of 695 between the page (headless Chromium, three workers) and the native bridge on Apple silicon, example with trend removal on. Linux: not measured | Pending |
+| M3 | Example end to end in headless Chromium: one worker; pool | 61 s on one thread (53 s compute; native 31 s). Interim: last verdict at 37 s on the pool of three, 29 s with four (headless Chromium, 12-core Apple silicon, local files) | Pending |
+| M4 | Tied-target false alarms, four shapes, of 40 | Integer 12 of 40 in 0.6.0. Interim, not excluded: every gate 0, 0, 1, 1 of 10; full tier 0, 0, 1, 1 of 40, and 0 of 40 for integer at `max_lag=40` | Pending |
+| M5 | Trending false alarms by case and role, `max_lag` 10, 21, 40 | Interim, significant. Every gate, of 10: 0 everywhere; removal off: linear 9 / 9, growth 10 / 10. Full tier, of 40: lag 21: linear 0 / 1, walk 0 / 0, growth 0 / 0; lag 10, n = 730: 0 / 2, 0 / 0, 0 / 1; lag 10, n = 88: 0 / 1, 1 / 0, 0 / 0; removal off at lag 21: linear 39 / 38, growth 40 / 40; step flag: additive 1 / 1, multiplicative 0 / 0 | Pending |
 | M6 | Real data with page defaults: verdict counts with trend removal on and off | Not run with the final rules | Pending |
 | M7 | Bytes transferred on a cold visit | 42.2 MB raw | Pending |
-| M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores | Pending |
+| M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores. Interim: every gate 2 min 1 s; full tier 9 min 33 s on 12 cores | Pending |
 
 ## 7. Risk register
 
@@ -539,7 +545,7 @@ Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Sp
 | R3 | Pages bandwidth. At 42.2 MB per cold visit, a limit of 100 GB a month (from memory, unconfirmed) is about 2,300 visits. | `devops` confirms the limit before the announcement; the download starts on first interaction. The fallback, a CDN, needs one more allowed host and weaker privacy wording, so it is an owner decision. | `devops` |
 | R4 | Splitting drivers across workers gives a different answer from one run. | Invariant D, header checks in `combine_table_screens`, and an equality test. | `coder` |
 | R5 | Trend removal leaks future values in a rolling-origin loop. | The level is causal. The remaining whole-column choice, ratio or difference, is documented with "training window only". Off by default in Python. | `statistician` |
-| R6 | Browsers beyond Chromium fail or run out of memory, mainly on phones. | Privacy tests in Firefox and WebKit; pool capped at 4 with one worker as fallback; the how-to names the browsers tested. | `coder` |
+| R6 | Browsers beyond Chromium fail or run out of memory, mainly on phones. | Privacy tests in Firefox and WebKit; pool capped at 3, and at 1 when the browser reports 4 GB of memory or less; workers released after a run (peak 1.74 GB, then 1.05 GB); the how-to names the browsers tested. | `coder` |
 | R7 | Seven out of seven on seed 42 is read as an accuracy rate. | A note beside the example; reviewer items 1 and 13; the writer's brief repeats the rule. | `documenter` |
 | R8 | Trend removal is not calibrated at small `max_lag`. | The `max_lag=10` test decides. If n = 730 misses its bound, the `max_lag` floor is raised; if only n = 88 misses, the minimum row count is raised. This plan is then amended. | `statistician` |
 | R9 | The calibration tests make the standard gate too slow. | Two tiers (section 2.4). Every gate runs seeds 0–9 as a regression check. The `calibration` marker runs all 40 seeds and every bound on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI. | `tester` |
