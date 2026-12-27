@@ -317,16 +317,15 @@ class ForecastabilityAnalyzer:
         power for detecting linear dependence. Significance should be interpreted
         as evidence of *nonlinear* excess only for these scorers.
 
-        Uses :class:`~concurrent.futures.ThreadPoolExecutor` for parallelism
-        (scorer callables may not be picklable, so processes cannot be used here;
-        sklearn's kNN estimator partially releases the GIL).
+        Nonlinear scorers run in worker processes; cheap or unpicklable scorers
+        use threads.
 
         Args:
             which: ``"raw"`` or ``"partial"``.
             max_lag: Number of lags.
             method: Scorer name from the registry.
             min_pairs: Minimum sample pairs per horizon.
-            n_jobs: Thread-pool workers.  ``-1`` = all CPUs.  ``1`` = serial.
+            n_jobs: Workers.  ``-1`` = all CPUs.  ``1`` = serial.
 
         Returns:
             ``(lower_band, upper_band)`` arrays.
@@ -798,7 +797,8 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute surrogate significance bands for auto or cross dependence.
 
-        Uses :class:`~concurrent.futures.ThreadPoolExecutor` for parallelism.
+        Nonlinear scorers run in worker processes; cheap or unpicklable scorers
+        use threads.
         """
         if self.ts is None:
             raise ValueError("No series cached. Call compute_raw/compute_partial first.")

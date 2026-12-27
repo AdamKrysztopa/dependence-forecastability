@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
@@ -47,6 +47,29 @@ def _eval_surrogate(
         random_state=seed,
         estimator=estimator,  # type: ignore[arg-type]
     )
+
+
+def map_in_workers(
+    evaluate: Callable[..., np.ndarray],
+    items: Sequence[object],
+    *,
+    n_jobs: int,
+) -> list[np.ndarray]:
+    """Map *evaluate* over *items* in order, in worker processes unless ``n_jobs == 1``.
+
+    loky never re-imports ``__main__``, so an unguarded script works under every
+    multiprocessing start method.
+    """
+    if n_jobs == 1:
+        return [evaluate(item) for item in items]
+    from joblib import Parallel, delayed, parallel_config
+
+    cpu_count = os.cpu_count() or 1
+    n_workers = min(cpu_count if n_jobs == -1 else n_jobs, len(items))
+    # Same BLAS thread count as the parent: threaded BLAS reductions round
+    # differently per thread count, which would break serial/parallel identity.
+    with parallel_config(backend="loky", inner_max_num_threads=cpu_count):
+        return list(Parallel(n_jobs=n_workers)(delayed(evaluate)(item) for item in items))
 
 
 def phase_surrogates(
@@ -125,25 +148,7 @@ def _build_surrogate_matrix(
         for i in range(n_surrogates)
     ]
 
-    result = np.empty((n_surrogates, max_lag), dtype=float)
-    if n_jobs == 1:
-        for i, args in enumerate(args_list):
-            result[i] = _eval_surrogate(args)
-    else:
-        # loky never re-imports ``__main__``, so an unguarded script works under
-        # every multiprocessing start method.
-        from joblib import Parallel, delayed, parallel_config
-
-        cpu_count = os.cpu_count() or 1
-        n_workers = min(cpu_count if n_jobs == -1 else n_jobs, n_surrogates)
-        # Same BLAS thread count as the parent: threaded BLAS reductions round
-        # differently per thread count, which would break serial/parallel identity.
-        with parallel_config(backend="loky", inner_max_num_threads=cpu_count):
-            rows = Parallel(n_jobs=n_workers)(delayed(_eval_surrogate)(args) for args in args_list)
-        for i, row in enumerate(rows):
-            result[i] = row
-
-    return result
+    return np.vstack(map_in_workers(_eval_surrogate, args_list, n_jobs=n_jobs))
 
 
 def _validate_significance_bands_args(

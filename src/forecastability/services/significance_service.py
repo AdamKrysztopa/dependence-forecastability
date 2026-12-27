@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import pickle
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import cast
 
 import numpy as np
@@ -14,7 +16,11 @@ from forecastability.metrics.scorers import DependenceScorer, ScorerInfo
 from forecastability.services.diagnostics.predictive_information_gain import (
     compute_predictive_information_gain_curve,
 )
-from forecastability.services.diagnostics.surrogates import bands_from_surrogates, phase_surrogates
+from forecastability.services.diagnostics.surrogates import (
+    bands_from_surrogates,
+    map_in_workers,
+    phase_surrogates,
+)
 from forecastability.services.partial_curve_service import (
     _compute_partial_curve_prescaled,
 )
@@ -36,6 +42,50 @@ def _validate_n_jobs(n_jobs: int) -> None:
         raise ValueError("n_jobs must be -1 or >= 1")
 
 
+def _is_picklable(scorer: DependenceScorer) -> bool:
+    try:
+        pickle.dumps(scorer)
+    except (pickle.PicklingError, AttributeError, TypeError):
+        return False
+    return True
+
+
+def _score_curve(
+    item: tuple[np.ndarray, int],
+    *,
+    scaled_exog: np.ndarray | None,
+    which: str,
+    max_lag: int,
+    scorer: DependenceScorer,
+    min_pairs: int,
+    lag_range: tuple[int, int] | None,
+) -> np.ndarray:
+    """Score one ``(target, seed)`` pair; module-level so workers can unpickle it."""
+    target, seed = item
+    scaled_target = _scale_series(target)
+    predictor = scaled_exog if scaled_exog is not None else scaled_target
+    if which == "raw":
+        return _compute_raw_curve_prescaled(
+            scaled_target,
+            predictor,
+            max_lag,
+            scorer,
+            min_pairs=min_pairs,
+            random_state=seed,
+            lag_range=lag_range,
+        )
+    return _compute_partial_curve_prescaled(
+        scaled_target,
+        predictor,
+        max_lag,
+        scorer,
+        exog_present=scaled_exog is not None,
+        min_pairs=min_pairs,
+        random_state=seed,
+        lag_range=lag_range,
+    )
+
+
 def compute_significance_bands_generic(
     series: np.ndarray,
     n_surrogates: int,
@@ -53,9 +103,8 @@ def compute_significance_bands_generic(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute surrogate significance bands for any scorer.
 
-    Uses :class:`~concurrent.futures.ThreadPoolExecutor` for parallelism
-    (scorer callables may not be picklable, so processes cannot be used here;
-    sklearn's kNN estimator partially releases the GIL).
+    Nonlinear scorers run in worker processes, because threads give kNN scorers no
+    speed-up. Cheap scorers, and scorers that cannot be pickled, use threads.
 
     Args:
         series: Cached time series (target).
@@ -66,7 +115,7 @@ def compute_significance_bands_generic(
         which: ``"raw"`` or ``"partial"``.
         exog: Optional cached exogenous series.
         min_pairs: Minimum sample pairs per horizon.
-        n_jobs: Thread-pool workers.  ``-1`` = all CPUs.  ``1`` = serial.
+        n_jobs: Workers.  ``-1`` = all CPUs.  ``1`` = serial.
         lag_range: Optional inclusive lag bounds passed to curve computation.
             ``None`` preserves legacy ``1..max_lag`` behavior. Use
             ``(0, max_lag)`` to include a lag-0 surrogate band.
@@ -93,57 +142,32 @@ def compute_significance_bands_generic(
     curve_size = max(lag_end - lag_start + 1, 0)
 
     surr = phase_surrogates(series, n_surrogates=n_surrogates, random_state=random_state)
-    n_workers = (os.cpu_count() or 1) if n_jobs == -1 else n_jobs
     bivariate_scorer = cast(DependenceScorer, info.scorer)
-
-    # Hoist exog scaling outside the per-surrogate loop (Invariant F: each
-    # surrogate target is still scaled once, but the exog predictor is scaled
-    # exactly once per band call).
-    scaled_exog = _scale_series(exog) if exog is not None else None
-    exog_present = exog is not None
-
-    def _curve(target: np.ndarray, seed: int) -> np.ndarray:
-        scaled_target = _scale_series(target)
-        predictor = scaled_exog if scaled_exog is not None else scaled_target
-        if which == "raw":
-            return _compute_raw_curve_prescaled(
-                scaled_target,
-                predictor,
-                max_lag,
-                bivariate_scorer,
-                min_pairs=min_pairs,
-                random_state=seed,
-                lag_range=lag_range,
-            )
-        return _compute_partial_curve_prescaled(
-            scaled_target,
-            predictor,
-            max_lag,
-            bivariate_scorer,
-            exog_present=exog_present,
-            min_pairs=min_pairs,
-            random_state=seed,
-            lag_range=lag_range,
-        )
-
-    def eval_fn(idx: int) -> np.ndarray:
-        return _curve(surr[idx], random_state + idx + 1)
-
-    n_surr = surr.shape[0]
-    result = np.empty((n_surr, curve_size), dtype=float)
-    if n_workers == 1:
-        for i in range(n_surr):
-            result[i] = eval_fn(i)
+    curve = partial(
+        _score_curve,
+        # Scaled once per band call; every surrogate target is scaled on its own.
+        scaled_exog=_scale_series(exog) if exog is not None else None,
+        which=which,
+        max_lag=max_lag,
+        scorer=bivariate_scorer,
+        min_pairs=min_pairs,
+        lag_range=lag_range,
+    )
+    items = [(surr[idx], random_state + idx + 1) for idx in range(n_surrogates)]
+    if n_jobs == 1 or (info.family == "nonlinear" and _is_picklable(bivariate_scorer)):
+        rows = map_in_workers(curve, items, n_jobs=n_jobs)
     else:
-        with ThreadPoolExecutor(max_workers=min(n_workers, n_surr)) as pool:
-            for i, row in enumerate(pool.map(eval_fn, range(n_surr))):
-                result[i] = row
+        # Cheap scorers do not repay worker start-up, and closures cannot be pickled.
+        n_workers = (os.cpu_count() or 1) if n_jobs == -1 else n_jobs
+        with ThreadPoolExecutor(max_workers=min(n_workers, n_surrogates)) as pool:
+            rows = list(pool.map(curve, items))
+    result = np.vstack(rows).reshape(n_surrogates, curve_size)
 
     return bands_from_surrogates(
         result,
         alpha=alpha,
         correction=correction,
-        observed=lambda: _curve(series, random_state),
+        observed=lambda: curve((series, random_state)),
     )
 
 
