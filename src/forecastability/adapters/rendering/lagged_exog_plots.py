@@ -8,14 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.artist import Artist
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
 
 from forecastability.utils.types import LaggedExogBundle, LaggedExogProfileRow
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 
 def _rows_for_driver(bundle: LaggedExogBundle, *, driver: str) -> list[LaggedExogProfileRow]:
@@ -177,6 +179,8 @@ def build_lagged_exog_profile_figure(
         Matplotlib figure with one row per driver and two columns:
         correlation profile and cross-AMI profile.
     """
+    import matplotlib.pyplot as plt
+
     drivers = _driver_order(bundle, driver_order=driver_order)
 
     fig, axes = plt.subplots(
@@ -260,6 +264,8 @@ def save_lagged_exog_profile_figure(
     Returns:
         The same ``output_path`` for convenience chaining.
     """
+    import matplotlib.pyplot as plt
+
     fig = build_lagged_exog_profile_figure(bundle, driver_order=driver_order)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=180, bbox_inches="tight")
@@ -274,6 +280,8 @@ def save_lagged_exog_selection_heatmap(
     driver_order: Sequence[str] | None = None,
 ) -> Path:
     """Save a selected-lag heatmap derived from ``bundle.selected_lags``."""
+    import matplotlib.pyplot as plt
+
     drivers = _driver_order(bundle, driver_order=driver_order)
     lag_values = np.arange(0, bundle.max_lag + 1, dtype=int)
     matrix = np.zeros((len(drivers), lag_values.size), dtype=float)

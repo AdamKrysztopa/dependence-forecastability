@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 import numpy as np
 
+from forecastability.domain.results.significance_correction import SurrogateBandConfig
 from forecastability.metrics.scorers import DependenceScorer, default_registry
 from forecastability.ports import CausalGraphFullPort, CausalGraphPort
 from forecastability.services.exog_partial_curve_service import compute_exog_partial_curve
@@ -47,6 +48,7 @@ ALL_METHODS: tuple[str, ...] = (
     "pcmci_ami",
 )
 _ALL_METHOD_SET = frozenset(ALL_METHODS)
+_LAG_ZERO_METHODS = frozenset({"cross_ami", "cross_pami"})
 _TARGET_ONLY_METHODS = frozenset({"cross_pami", "te"})
 _METHOD_TO_CONDITIONING_FIELD: dict[str, str] = {
     "cross_ami": "cross_ami",
@@ -71,6 +73,9 @@ _CONDITIONING_DISCLAIMER = (
     "docs/plan/v0_3_0_covariant_informative_ultimate_plan.md."
 )
 _FORWARD_LINK = "docs/plan/v0_3_2_lagged_exogenous_triage_ultimate_plan.md"
+
+
+_DEFAULT_BAND = SurrogateBandConfig()
 
 
 def _resolve_requested_methods(methods: list[str] | None) -> tuple[str, ...]:
@@ -130,6 +135,7 @@ def _compute_cross_ami_curves(
     drivers: dict[str, np.ndarray],
     max_lag: int,
     random_state: int,
+    lag_range: tuple[int, int],
 ) -> dict[str, np.ndarray]:
     registry = default_registry()
     mi_scorer = cast(DependenceScorer, registry.get("mi").scorer)
@@ -143,6 +149,7 @@ def _compute_cross_ami_curves(
             max_lag,
             mi_scorer,
             random_state=seed,
+            lag_range=lag_range,
         )
     return cross_ami_curves
 
@@ -153,6 +160,7 @@ def _compute_cross_pami_curves(
     drivers: dict[str, np.ndarray],
     max_lag: int,
     random_state: int,
+    lag_range: tuple[int, int],
 ) -> dict[str, np.ndarray]:
     registry = default_registry()
     mi_scorer = cast(DependenceScorer, registry.get("mi").scorer)
@@ -166,6 +174,7 @@ def _compute_cross_pami_curves(
             max_lag,
             mi_scorer,
             random_state=seed,
+            lag_range=lag_range,
         )
     return cross_pami_curves
 
@@ -325,11 +334,13 @@ def _compute_cross_ami_bands(
     n_surrogates: int,
     random_state: int,
     n_jobs_significance: int = 1,
+    band: SurrogateBandConfig,
+    lag_range: tuple[int, int],
 ) -> dict[str, tuple[np.ndarray, np.ndarray]]:
     """Compute phase-surrogate significance bands for cross-AMI per driver.
 
     Phase-randomises the target series to break the temporal association with
-    each driver, then computes the 2.5/97.5 surrogate percentile bands.
+    each driver, then takes the surrogate percentiles that *band* asks for.
 
     Args:
         target: Validated target series (will be phase-randomised).
@@ -340,9 +351,11 @@ def _compute_cross_ami_bands(
         n_jobs_significance: Worker count forwarded to
             ``compute_significance_bands_generic`` for each driver band.
             ``1`` (default) keeps behaviour unchanged.
+        band: Level, correction, and sidedness of the band.
+        lag_range: Inclusive lag bounds the band is computed over.
 
     Returns:
-        Mapping driver_name → (lower_band, upper_band), each of shape (max_lag,).
+        Mapping driver_name → (lower_band, upper_band), aligned to *lag_range*.
     """
     registry = default_registry()
     mi_info = registry.get("mi")
@@ -358,6 +371,10 @@ def _compute_cross_ami_bands(
             exog=driver_series,
             min_pairs=30,
             n_jobs=n_jobs_significance,
+            lag_range=lag_range,
+            alpha=band.alpha,
+            correction=band.correction,
+            one_sided=band.one_sided,
         )
         bands[driver_name] = (lower, upper)
     return bands
@@ -491,6 +508,8 @@ def run_covariant_analysis(
     n_jobs_pcmci_ami_phase0: int = 1,
     significance_mode: Literal["phase", "none"] = "phase",
     n_jobs_significance: int = 1,
+    significance_band: SurrogateBandConfig = _DEFAULT_BAND,
+    include_lag_zero: bool = False,
 ) -> CovariantAnalysisBundle:
     """Run the covariant analysis bundle and assemble a unified summary table.
 
@@ -529,6 +548,12 @@ def run_covariant_analysis(
             executor for cross-AMI surrogate bands. ``1`` (default, serial)
             keeps behaviour unchanged; ``-1`` uses all available workers.
             Only applies when ``significance_mode="phase"``.
+        significance_band: Level, correction, sidedness, and first tested lag of
+            the cross-AMI bands. The default is a two-sided per-lag 5% band over
+            every lag. Rows below ``min_lag`` get ``significance=None``.
+        include_lag_zero: Add lag 0, the driver's value at the target's own
+            timestamp. Only meaningful for a driver known in advance, and only
+            available for ``cross_ami`` and ``cross_pami``.
 
     Returns:
         CovariantAnalysisBundle with pairwise, directional, and causal results.
@@ -548,7 +573,18 @@ def run_covariant_analysis(
         significance_mode=significance_mode,
         pcmci_ami_n_permutations=pcmci_ami_n_permutations,
     )
-    horizons = list(range(1, max_lag + 1))
+    if include_lag_zero and requested_method_set - _LAG_ZERO_METHODS:
+        raise ValueError(
+            f"include_lag_zero supports only {sorted(_LAG_ZERO_METHODS)}, "
+            f"got methods {list(requested_methods)}"
+        )
+    first_lag = 0 if include_lag_zero else 1
+    horizons = list(range(first_lag, max_lag + 1))
+    first_tested_lag = max(first_lag, significance_band.min_lag or 0)
+    if first_tested_lag > max_lag:
+        raise ValueError(
+            f"significance_band.min_lag ({first_tested_lag}) must be <= max_lag ({max_lag})"
+        )
     active_methods: set[str] = set()
     skipped_optional_methods: set[str] = set()
     cross_ami_curves: dict[str, np.ndarray] = {}
@@ -568,6 +604,7 @@ def run_covariant_analysis(
             drivers=validated_drivers,
             max_lag=max_lag,
             random_state=random_state,
+            lag_range=(horizons[0], max_lag),
         )
         active_methods.add("cross_ami")
         if significance_mode == "phase":
@@ -578,6 +615,8 @@ def run_covariant_analysis(
                 n_surrogates=n_surrogates,
                 random_state=random_state,
                 n_jobs_significance=n_jobs_significance,
+                band=significance_band,
+                lag_range=(first_tested_lag, max_lag),
             )
             cross_ami_upper_bands = {name: upper for name, (lower, upper) in bands.items()}
 
@@ -587,6 +626,7 @@ def run_covariant_analysis(
             drivers=validated_drivers,
             max_lag=max_lag,
             random_state=random_state,
+            lag_range=(horizons[0], max_lag),
         )
         active_methods.add("cross_pami")
 
@@ -696,18 +736,18 @@ def run_covariant_analysis(
                 )
 
             row_cross_ami = (
-                float(cross_ami_curve[lag - 1])
+                float(cross_ami_curve[lag - first_lag])
                 if "cross_ami" in requested_method_set and cross_ami_curve is not None
                 else None
             )
             row_cross_pami = (
-                float(cross_pami_curve[lag - 1])
+                float(cross_pami_curve[lag - first_lag])
                 if "cross_pami" in requested_method_set and cross_pami_curve is not None
                 else None
             )
             upper_band_at_lag = (
-                float(cross_ami_upper_bands[driver_name][lag - 1])
-                if driver_name in cross_ami_upper_bands
+                float(cross_ami_upper_bands[driver_name][lag - first_tested_lag])
+                if driver_name in cross_ami_upper_bands and lag >= first_tested_lag
                 else None
             )
             row_significance = _significance_tag(row_cross_ami, upper_band_at_lag)

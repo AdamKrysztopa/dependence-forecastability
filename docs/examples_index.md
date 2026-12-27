@@ -13,6 +13,12 @@ link to the source file on GitHub.
 > `python scripts/download_causal_rivers.py` (CausalRivers) in the sibling
 > repo before executing those notebooks locally.
 
+## Core-Repo Input Screen Example
+
+| Script | Description |
+| --- | --- |
+| [../examples/input_screen/screen_demand_drivers.py](../examples/input_screen/screen_demand_drivers.py) | Screens seven candidate drivers of a synthetic demand series, prints the verdicts next to plain correlations, and writes the table and one figure under `outputs/input_screen/`. |
+
 ## Core-Repo Lag-Aware Showcase Scripts
 
 The core repo keeps the canonical Lag-Aware ModMRMR smoke paths as scripts.

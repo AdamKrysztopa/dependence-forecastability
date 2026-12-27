@@ -18,6 +18,9 @@ so the full v0.4.0+ product history is visible in one place.
 
 | Core tag | Sibling tag | Core highlights | Sibling highlights |
 | --- | --- | --- | --- |
+| `v0.6.0` | — | `run_input_screen`, driver availability, demand-pattern diagnostic, selectable significance correction, Python 3.13 and 3.14 | — |
+| `v0.5.1` | — | Internal structure only: hexagonal migration completed | — |
+| `v0.5.0` | — | KSG-II default estimator, Schreiber transfer entropy, significance correction service, `domain/` layer | — |
 | `v0.4.3` | *(planned)* `v0.4.3` | Lag-Aware ModMRMR sparse covariate-lag selection; `run_lag_aware_mod_mrmr()`, fast and Catt showcase scripts, theory/code/public API/recipe/README updates, and release-surface hardening | Richer walkthrough notebooks remain a sibling-repo follow-up in `forecastability-examples`; no core notebook additions are required for this release |
 | `v0.4.2` | *(planned)* `v0.4.2` | AMI-first forecastability structure expansion; extended fingerprint, extended routing, and spectral/ordinal/classical/memory diagnostics | Extended walkthrough refresh and showcase updates for the expanded fingerprint remain a sibling-repo follow-up |
 | `v0.4.1` | — | Performance hardening, benchmark visibility, and fast-screening controls | — |

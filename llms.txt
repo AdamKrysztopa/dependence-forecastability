@@ -17,11 +17,15 @@ Start here in this order:
 5. examples/minimal_python.py
 6. examples/minimal_covariant.py
 7. docs/examples_index.md
+8. docs/how-to/screen_candidate_drivers.md
+9. docs/reference/estimator_notes.md
 
 Key invariants and surfaces:
 
 - Keep AMI and pAMI horizon-specific; do not pre-aggregate before triage.
 - In rolling-origin evaluation, compute diagnostics on train windows only.
+- To decide which candidate drivers a model may see, call `run_input_screen` with a horizon and a `DriverAvailability` per driver (v0.6.0). Ask the user when each driver becomes known; do not guess it.
+- `run_triage` tests each lag alone by default; set `significance_correction="romano_wolf"` for a family-wise decision.
 - Surrogate significance is optional, requires feasible sample size, and needs at least 99 surrogates.
 - CLI, API, scripts, MCP, and agents are optional access or narration layers around the same deterministic outputs.
 - Notebooks and walkthroughs live in the `forecastability-examples` sibling repository.

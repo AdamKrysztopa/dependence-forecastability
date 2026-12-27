@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
+from forecastability.domain.results.input_screen import ScreenReason, ScreenVerdict
+from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.utils.datasets import generate_henon_map, generate_sine_wave
 from forecastability.utils.types import RoutingValidationOutcome
 
@@ -47,6 +49,200 @@ class ExtendedFingerprintShowcaseCase(BaseModel):
     def _serialize_series(self, value: np.ndarray) -> list[float]:
         """Serialize showcase series values as a JSON-friendly list."""
         return value.tolist()
+
+
+class DemandDriverTruth(BaseModel):
+    """What the generator built into one driver of the demand panel."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(description="Column name of the driver.")
+    availability: DriverAvailability = Field(description="When the driver becomes known.")
+    effect_lag: int | None = Field(
+        description="Lag at which the driver acts on demand; None when it does not."
+    )
+    expected_verdict: ScreenVerdict = Field(description="Verdict the input screen should return.")
+    expected_reason: ScreenReason = Field(description="Reason code the screen should return.")
+    description: str = Field(description="What the driver is, in one sentence.")
+
+
+class DemandPanelTruth(BaseModel):
+    """Ground truth of :func:`generate_demand_driver_panel`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    target_name: str = Field(description="Column name of the target.")
+    horizon: int = Field(ge=1, description="Forecast horizon the verdicts refer to.")
+    max_lag: int = Field(ge=1, description="Largest lag needed to see every built-in effect.")
+    drivers: tuple[DemandDriverTruth, ...] = Field(description="Truth per driver.")
+
+    def availability(self) -> dict[str, DriverAvailability]:
+        """Return the availability mapping the input screen expects."""
+        return {driver.name: driver.availability for driver in self.drivers}
+
+
+def _autoregressive(rng: np.random.Generator, n: int, *, phi: float) -> np.ndarray:
+    """Return a unit-variance AR(1) series."""
+    shocks = rng.normal(size=n)
+    series = np.empty(n)
+    series[0] = shocks[0]
+    scale = np.sqrt(1.0 - phi**2)
+    for t in range(1, n):
+        series[t] = phi * series[t - 1] + scale * shocks[t]
+    return series
+
+
+def _stochastic_cycle(
+    rng: np.random.Generator, n: int, *, period: int, damping: float
+) -> np.ndarray:
+    """Return a unit-variance AR(2) series that oscillates with *period*."""
+    shocks = rng.normal(size=n)
+    series = np.zeros(n)
+    first = 2.0 * damping * np.cos(2.0 * np.pi / period)
+    for t in range(2, n):
+        series[t] = first * series[t - 1] - damping**2 * series[t - 2] + shocks[t]
+    return series / series.std()
+
+
+def _delayed(series: np.ndarray, lag: int) -> np.ndarray:
+    """Shift *series* so that position ``t`` holds the value from ``t - lag``."""
+    return np.concatenate([np.zeros(lag), series[: series.size - lag]]) if lag else series
+
+
+def generate_demand_driver_panel(
+    n: int = 1200,
+    *,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, DemandPanelTruth]:
+    """Generate daily demand for ventilation filters with seven candidate drivers.
+
+    A service company forecasts filter demand one week ahead. Demand follows a
+    two-week service cycle and reacts to some of the candidates. Each driver
+    isolates one reason to accept or reject an input:
+
+    - ``service_visits_booked``: known in advance and acts on the same day.
+    - ``pollen_index``: acts after 8 days, but production only has its forecast.
+    - ``units_commissioned``: acts after 12 days and is published 3 days late.
+    - ``filters_invoiced``: a noisy copy of demand. It has the highest correlation
+      and adds nothing to the history of demand.
+    - ``catalogue_views``: mostly follows the service cycle, with a small effect of
+      its own.
+    - ``support_tickets``: acts after 2 days, too late for a forecast 7 days ahead.
+    - ``newsletter_signups``: unrelated.
+
+    Args:
+        n: Number of days; at least 600.
+        random_state: Integer seed.
+
+    Returns:
+        The panel, with ``filter_demand`` in the first column, and its ground truth.
+
+    Raises:
+        ValueError: If *n* is below 600.
+    """
+    if n < 600:
+        raise ValueError(f"n must be >= 600, got {n}")
+
+    rng = np.random.default_rng(random_state)
+    burn_in = 100
+    size = n + burn_in
+
+    visits = _autoregressive(rng, size, phi=0.3)
+    pollen = _autoregressive(rng, size, phi=0.5)
+    units = _autoregressive(rng, size, phi=0.5)
+    tickets = rng.normal(size=size)
+    signups = _autoregressive(rng, size, phi=0.8)
+    cycle = _stochastic_cycle(rng, size, period=14, damping=0.985)
+    browsing = rng.normal(size=size)
+
+    demand = (
+        np.sqrt(0.48) * cycle
+        + np.sqrt(0.14) * visits
+        + np.sqrt(0.14) * _delayed(pollen, 8)
+        + np.sqrt(0.14) * _delayed(units, 12)
+        + np.sqrt(0.03) * _delayed(tickets, 2)
+        # Negative, because half a cycle later the cycle itself has changed sign.
+        - np.sqrt(0.05) * _delayed(browsing, 7)
+        + np.sqrt(0.02) * rng.normal(size=size)
+    )
+    invoiced = demand + 0.2 * rng.normal(size=size)
+
+    columns = {
+        "filter_demand": 400.0 + 60.0 * demand,
+        "service_visits_booked": 80.0 + 12.0 * visits,
+        "pollen_index": 50.0 + 9.0 * pollen,
+        "units_commissioned": 30.0 + 5.0 * units,
+        "filters_invoiced": 390.0 + 60.0 * invoiced,
+        "catalogue_views": 900.0 + 120.0 * (cycle + 0.5 * browsing),
+        "support_tickets": 45.0 + 7.0 * tickets,
+        "newsletter_signups": 25.0 + 4.0 * signups,
+    }
+    panel = pd.DataFrame({name: values[burn_in:] for name, values in columns.items()})
+
+    truth = DemandPanelTruth(
+        target_name="filter_demand",
+        horizon=7,
+        max_lag=21,
+        drivers=(
+            DemandDriverTruth(
+                name="service_visits_booked",
+                availability=DriverAvailability(role="known_future"),
+                effect_lag=0,
+                expected_verdict="use",
+                expected_reason="known_future_signal",
+                description="Booked service visits, fixed before the forecast is made.",
+            ),
+            DemandDriverTruth(
+                name="pollen_index",
+                availability=DriverAvailability(role="forecast_proxy"),
+                effect_lag=8,
+                expected_verdict="use_with_caution",
+                expected_reason="forecast_proxy_holds",
+                description="Pollen index; production feeds a forecast of it.",
+            ),
+            DemandDriverTruth(
+                name="units_commissioned",
+                availability=DriverAvailability(role="delayed", publication_delay=3),
+                effect_lag=12,
+                expected_verdict="use",
+                expected_reason="holds_beyond_target_history",
+                description="Ventilation units commissioned, registered 3 days late.",
+            ),
+            DemandDriverTruth(
+                name="filters_invoiced",
+                availability=DriverAvailability(role="past_only"),
+                effect_lag=None,
+                expected_verdict="exclude",
+                expected_reason="redundant_with_target_history",
+                description="Filters invoiced, a noisy copy of demand.",
+            ),
+            DemandDriverTruth(
+                name="catalogue_views",
+                availability=DriverAvailability(role="past_only"),
+                effect_lag=7,
+                expected_verdict="borderline",
+                expected_reason="weak_beyond_target_history",
+                description="Catalogue page views, mostly following the service cycle.",
+            ),
+            DemandDriverTruth(
+                name="support_tickets",
+                availability=DriverAvailability(role="past_only"),
+                effect_lag=2,
+                expected_verdict="exclude",
+                expected_reason="no_significant_signal",
+                description="Support tickets, which lead demand by only 2 days.",
+            ),
+            DemandDriverTruth(
+                name="newsletter_signups",
+                availability=DriverAvailability(role="past_only"),
+                effect_lag=None,
+                expected_verdict="exclude",
+                expected_reason="no_significant_signal",
+                description="Newsletter sign-ups, unrelated to demand.",
+            ),
+        ),
+    )
+    return panel, truth
 
 
 def generate_covariant_benchmark(

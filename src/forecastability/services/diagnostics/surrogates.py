@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
+import math
 import os
-from concurrent.futures import ProcessPoolExecutor
-from typing import Literal
+import warnings
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
 from forecastability.domain.results.significance_correction import (
+    SignificanceCorrection,
     SignificanceCorrectionResult,
 )
-from forecastability.metrics.metrics import compute_ami, compute_pami_linear_residual
+from forecastability.metrics.metrics import (
+    compute_ami,
+    compute_pami_linear_residual,
+    resolve_ami_estimator,
+)
 from forecastability.utils.validation import validate_time_series
+
+_THREAD_VARIABLES = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
 
 
 def _eval_surrogate(
@@ -43,6 +56,39 @@ def _eval_surrogate(
         random_state=seed,
         estimator=estimator,  # type: ignore[arg-type]
     )
+
+
+def _thread_limit() -> int:
+    """Return the BLAS/OpenMP thread count in force in this process."""
+    from threadpoolctl import threadpool_info
+
+    variables = (os.environ.get(name, "") for name in _THREAD_VARIABLES)
+    limits = [int(value) for value in variables if value.isdigit() and int(value) > 0]
+    limits += [library["num_threads"] for library in threadpool_info()]
+    return min(limits, default=os.cpu_count() or 1)
+
+
+def map_in_workers(
+    evaluate: Callable[..., np.ndarray],
+    items: Sequence[object],
+    *,
+    n_jobs: int,
+) -> list[np.ndarray]:
+    """Map *evaluate* over *items* in order, in worker processes unless ``n_jobs == 1``.
+
+    loky never re-imports ``__main__``, so an unguarded script works under every
+    multiprocessing start method.
+    """
+    if n_jobs == 1:
+        return [evaluate(item) for item in items]
+    from joblib import Parallel, cpu_count, delayed, parallel_config
+
+    # joblib's count respects container and affinity limits; os.cpu_count() does not.
+    n_workers = min(cpu_count() if n_jobs == -1 else n_jobs, len(items))
+    # Same BLAS thread count as the parent: threaded BLAS reductions round
+    # differently per thread count, which would break serial/parallel identity.
+    with parallel_config(backend="loky", inner_max_num_threads=_thread_limit()):
+        return list(Parallel(n_jobs=n_workers)(delayed(evaluate)(item) for item in items))
 
 
 def phase_surrogates(
@@ -113,22 +159,15 @@ def _build_surrogate_matrix(
         random_state=random_state,
     )
 
+    if metric_name == "ami":
+        estimator = resolve_ami_estimator(ts, estimator)  # type: ignore[arg-type]
+
     args_list = [
         (surrogates[i], metric_name, max_lag, n_neighbors, random_state + i + 1, estimator)
         for i in range(n_surrogates)
     ]
 
-    result = np.empty((n_surrogates, max_lag), dtype=float)
-    if n_jobs == 1:
-        for i, args in enumerate(args_list):
-            result[i] = _eval_surrogate(args)
-    else:
-        n_workers = (os.cpu_count() or 1) if n_jobs == -1 else n_jobs
-        with ProcessPoolExecutor(max_workers=min(n_workers, n_surrogates)) as pool:
-            for i, row in enumerate(pool.map(_eval_surrogate, args_list)):
-                result[i] = row
-
-    return result
+    return np.vstack(map_in_workers(_eval_surrogate, args_list, n_jobs=n_jobs))
 
 
 def _validate_significance_bands_args(
@@ -153,6 +192,62 @@ def _validate_significance_bands_args(
         raise ValueError("n_jobs must be -1 or >= 1")
 
 
+def _warn_if_unresolvable(
+    correction: SignificanceCorrection, *, alpha: float, matrix_shape: tuple[int, ...]
+) -> None:
+    """Warn when a false-discovery rule could not flag even one overwhelming lag."""
+    if correction not in {"bh", "by"}:
+        return
+    n_surrogates, n_lags = matrix_shape
+    divisor = n_lags * (sum(1.0 / i for i in range(1, n_lags + 1)) if correction == "by" else 1.0)
+    needed = math.ceil(divisor / alpha) - 1
+    if n_surrogates < needed:
+        warnings.warn(
+            f"correction={correction!r} over {n_lags} lags needs at least {needed} surrogates to "
+            f"flag a single lag at alpha={alpha:g}; got {n_surrogates}, so real signals may be "
+            "missed. Raise n_surrogates or use 'romano_wolf'.",
+            UserWarning,
+            stacklevel=3,
+        )
+
+
+def bands_from_surrogates(
+    surrogate_matrix: np.ndarray,
+    *,
+    alpha: float,
+    correction: SignificanceCorrection,
+    observed: Callable[[], np.ndarray],
+    one_sided: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Turn a surrogate matrix into ``(lower, upper)`` bands.
+
+    Args:
+        surrogate_matrix: Surrogate curves of shape ``(n_surrogates, n_lags)``.
+        alpha: Level of the band; the per-lag upper tail is ``alpha / 2``.
+        correction: Multiplicity correction. Lags it rejects get ``upper = +inf``,
+            so a corrected set is always a subset of the uncorrected one.
+        observed: Returns the observed curve; called only when correcting.
+        one_sided: Give the upper tail the whole of ``alpha``.
+
+    Returns:
+        ``(lower, upper)`` arrays of length ``n_lags``.
+    """
+    lower = np.percentile(surrogate_matrix, 100.0 * alpha / 2.0, axis=0)
+    upper_tail = alpha if one_sided else alpha / 2.0
+    upper = np.percentile(surrogate_matrix, 100.0 * (1.0 - upper_tail), axis=0)
+    if correction != "none":
+        _warn_if_unresolvable(correction, alpha=alpha, matrix_shape=surrogate_matrix.shape)
+        from forecastability.services.significance_correction_service import (
+            SignificanceCorrectionService,
+        )
+
+        corrected = SignificanceCorrectionService(correction=correction, alpha=alpha).correct(
+            surrogate_matrix, observed()
+        )
+        upper = np.where(corrected.corrected_mask, upper, np.inf)
+    return lower, upper
+
+
 def compute_significance_bands(
     ts: np.ndarray,
     *,
@@ -164,7 +259,7 @@ def compute_significance_bands(
     random_state: int = 42,
     n_jobs: int = 1,
     estimator: str = "ksg2",
-    correction: Literal["romano_wolf", "bh", "by", "none"] = "none",
+    correction: SignificanceCorrection = "none",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute surrogate lower/upper significance bands.
 
@@ -177,7 +272,8 @@ def compute_significance_bands(
         n_neighbors: Number of kNN neighbours for MI estimation.
         random_state: Base random seed.
         n_jobs: Number of parallel workers.  ``1`` = serial (default).
-            ``-1`` = all CPUs.  Parallelism uses :class:`ProcessPoolExecutor`.
+            ``-1`` = all CPUs.  Parallelism uses joblib's loky backend, which is
+            safe in a script without an ``if __name__ == "__main__"`` guard.
         estimator: MI estimator to use. ``"ksg2"`` (default) uses the v0.5.0
             KSG-II Chebyshev kernel. ``"ksg1_sklearn"`` reproduces v0.4.3 numerics.
         correction: Significance correction mode.  Default ``"none"`` preserves
@@ -207,41 +303,12 @@ def compute_significance_bands(
         estimator=estimator,
     )
 
-    lower = np.percentile(surrogate_matrix, 100.0 * alpha / 2.0, axis=0)
-    upper = np.percentile(surrogate_matrix, 100.0 * (1.0 - alpha / 2.0), axis=0)
+    def _observed() -> np.ndarray:
+        return _eval_surrogate((ts, metric_name, max_lag, n_neighbors, random_state, estimator))
 
-    if correction != "none":
-        from forecastability.services.significance_correction_service import (
-            SignificanceCorrectionService,
-        )
-
-        # Compute observed curve to get the corrected mask.
-        # Must use the same estimator as the surrogate null for a valid rank test.
-        if metric_name == "ami":
-            observed = compute_ami(
-                ts,
-                max_lag,
-                n_neighbors=n_neighbors,
-                random_state=random_state,
-                estimator=estimator,  # type: ignore[arg-type]
-            )
-        else:
-            observed = compute_pami_linear_residual(
-                ts,
-                max_lag,
-                n_neighbors=n_neighbors,
-                random_state=random_state,
-                estimator=estimator,  # type: ignore[arg-type]
-            )
-
-        svc = SignificanceCorrectionService(correction=correction, alpha=alpha)
-        corr_result = svc.correct(surrogate_matrix, observed)
-        # Lags not in corrected mask: set upper to +inf (not significant).
-        not_significant = ~corr_result.corrected_mask
-        upper = upper.copy()
-        upper[not_significant] = np.inf
-
-    return lower, upper
+    return bands_from_surrogates(
+        surrogate_matrix, alpha=alpha, correction=correction, observed=_observed
+    )
 
 
 def compute_significance_bands_corrected(
@@ -256,7 +323,7 @@ def compute_significance_bands_corrected(
     random_state: int = 42,
     n_jobs: int = 1,
     estimator: str = "ksg2",
-    correction: Literal["romano_wolf", "bh", "by", "none"] = "romano_wolf",
+    correction: SignificanceCorrection = "romano_wolf",
 ) -> SignificanceCorrectionResult:
     """Compute family-wise corrected significance for a pre-computed observed curve.
 

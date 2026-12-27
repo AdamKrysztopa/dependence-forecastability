@@ -54,7 +54,7 @@ assignees: ""
 ### Build and publish validation
 
 - [ ] `uv build` succeeds and produces both sdist and wheel
-- [ ] `uv run twine check dist/*` — zero errors or warnings
+- [ ] `uvx twine@7.0.0 check dist/*` — zero errors or warnings
 
 ### Tag, release, and publish workflows
 
@@ -68,10 +68,11 @@ assignees: ""
   git push origin vX.Y.Z
   ```
 
-- [ ] `release.yml` completes: release-tag checks pass, dist artifacts are built and validated, stable-facade wheel smoke passes, and assets attach to the GitHub release
-- [ ] `publish-pypi.yml` build-dist job completes: `uv run ruff check .`, `uv run ty check`, `uv run pytest -q -ra -n auto`, `uv build`, `uv run twine check dist/*`, and stable-facade wheel smoke passes
+- [ ] `publish-pypi.yml` build-dist job completes: tag/version/notes validation, covariant import, release-tag contract, `ruff check`, `ruff format --check`, `ty check`, `pytest -m "not perf_budget"`, `uv build`, `twine check`
+- [ ] Wheel smoke jobs pass on Python 3.11 and 3.14
 - [ ] PyPI trusted publishing job completes successfully in the `pypi` environment
-- [ ] Post-publish verification passes: `uv run python scripts/check_published_release.py --repository AdamKrysztopa/dependence-forecastability --tag vX.Y.Z --skip-github-release`
+- [ ] GitHub release is created from the same artifacts, after the PyPI publish succeeds
+- [ ] Post-publish verification passes: `uv run python scripts/check_published_release.py --repository AdamKrysztopa/dependence-forecastability --tag vX.Y.Z`
 - [ ] Sibling `repository_dispatch` notification to `forecastability-examples` is confirmed (or explicitly noted as skipped because `EXAMPLES_DISPATCH_TOKEN` is unset)
 - [ ] PyPI release page verified at `https://pypi.org/project/dependence-forecastability/X.Y.Z/`
 

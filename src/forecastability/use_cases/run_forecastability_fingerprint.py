@@ -8,6 +8,7 @@ from forecastability.services.ami_information_geometry_service import (
     AmiInformationGeometryConfig,
     compute_ami_information_geometry,
 )
+from forecastability.services.demand_pattern_service import classify_demand_pattern
 from forecastability.services.fingerprint_service import (
     FingerprintThresholdConfig,
     build_forecastability_fingerprint,
@@ -105,6 +106,7 @@ def run_forecastability_fingerprint(
         fingerprint,
         config=routing_config,
         fingerprint_config=resolved_fingerprint_config,
+        demand_pattern=classify_demand_pattern(validated),
     )
 
     profile_summary: dict[str, str | int | float] = {

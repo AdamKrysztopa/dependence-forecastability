@@ -119,6 +119,7 @@ def _minimal_profile() -> ExtendedForecastabilityProfile:
                 "model_now",
                 "review_horizons",
                 "avoid_horizons",
+                "significant_horizons",
                 "signal_strength",
                 "predictability_sources",
                 "noise_risk",
@@ -259,6 +260,7 @@ def test_existing_forecastability_profile_contract_remains_unchanged() -> None:
         "model_now",
         "review_horizons",
         "avoid_horizons",
+        "significant_horizons",
     }
     assert set(ForecastabilityProfile.model_fields) == expected_fields
 

@@ -48,7 +48,7 @@ class TestWelchNperseg:
             nperseg = kw.get("nperseg")
             if nperseg is not None:
                 observed_nperseg.append(int(nperseg))  # type: ignore[arg-type]
-            return real_psd(arr, **kw)  # type: ignore[arg-type]
+            return real_psd(arr, **kw)
 
         with patch(
             "forecastability.services.spectral_forecastability_service.compute_normalised_psd",

@@ -1,5 +1,5 @@
 # Migration shim — canonical location is forecastability.domain.models.triage
-# Remove this shim in v0.6.0
+# Remove this shim in v0.7.0
 from __future__ import annotations
 
 import warnings as _warnings

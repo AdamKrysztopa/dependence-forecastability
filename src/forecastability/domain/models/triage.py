@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from forecastability.domain.models.analyze_result import AnalyzeResult
 from forecastability.domain.models.complexity_band import ComplexityBandResult
@@ -15,6 +15,10 @@ from forecastability.domain.models.extended_forecastability import (
 from forecastability.domain.models.forecastability_profile import ForecastabilityProfile
 from forecastability.domain.models.lyapunov import LargestLyapunovExponentResult
 from forecastability.domain.models.theoretical_limit_diagnostics import TheoreticalLimitDiagnostics
+from forecastability.domain.results.significance_correction import (
+    SignificanceCorrection,
+    SignificanceProvenance,
+)
 from forecastability.domain.value_objects.types import InterpretationResult
 
 
@@ -48,6 +52,8 @@ class TriageRequest(BaseModel):
         max_lag: Maximum lag to evaluate.
         n_surrogates: Number of surrogates for significance estimation.
         random_state: Seed for deterministic execution.
+        n_jobs: Surrogate workers; never changes a numeric result.
+        significance_correction: Multiplicity correction across lags.
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -68,6 +74,29 @@ class TriageRequest(BaseModel):
         ),
     )
     random_state: int = 42
+    n_jobs: int = Field(
+        default=-1,
+        ge=-1,
+        description=(
+            "Workers for surrogate evaluation: -1 uses all CPUs, 1 runs serially. "
+            "Results are bit-identical for every value."
+        ),
+    )
+    significance_correction: SignificanceCorrection = Field(
+        default="none",
+        description=(
+            "Correction across lags. 'none' keeps the per-lag bands; 'romano_wolf' controls "
+            "the family-wise error rate; 'bh' and 'by' control the false discovery rate. "
+            "Use n_surrogates >= 999 with a correction; 'by' needs more, about 3400 for 40 lags."
+        ),
+    )
+
+    @field_validator("n_jobs")
+    @classmethod
+    def _reject_zero_jobs(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("n_jobs must be -1 or >= 1")
+        return value
 
 
 class ReadinessWarning(BaseModel):
@@ -148,6 +177,8 @@ class TriageResult(BaseModel):
         largest_lyapunov_exponent: Estimated largest Lyapunov exponent from
             Rosenstein algorithm (F5, experimental); ``None`` when blocked or
             when estimation is skipped.
+        significance: How significant lags were decided; ``None`` when surrogates
+            were not computed.
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -169,3 +200,7 @@ class TriageResult(BaseModel):
     )
     complexity_band: ComplexityBandResult | None = None
     largest_lyapunov_exponent: LargestLyapunovExponentResult | None = None
+    significance: SignificanceProvenance | None = Field(
+        default=None,
+        description="Significance provenance; None when surrogates were not computed.",
+    )

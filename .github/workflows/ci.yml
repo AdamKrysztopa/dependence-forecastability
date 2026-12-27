@@ -23,15 +23,15 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Run repo contract integrity checks
         run: |
@@ -49,18 +49,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
 
       - name: Sync development dependencies
         run: |
@@ -69,6 +71,9 @@ jobs:
 
       - name: Lint with ruff
         run: uv run ruff check .
+
+      - name: Check formatting with ruff
+        run: uv run ruff format --check .
 
       - name: Lint markdown with markdownlint-cli2
         run: npx --yes markdownlint-cli2 "docs/**/*.md" README.md CHANGELOG.md llms.txt
@@ -86,7 +91,7 @@ jobs:
         run: uv build
 
       - name: Upload CI artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-artifacts-py${{ matrix.python-version }}
           path: |
@@ -94,6 +99,28 @@ jobs:
             outputs/json/
             outputs/tables/
           if-no-files-found: ignore
+
+  dependency-audit:
+    name: Dependency audit (locked runtime dependencies)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Audit uv.lock with pip-audit
+        run: |
+          set -euo pipefail
+          uv export --locked --no-dev --no-emit-project \
+            --format requirements-txt --output-file "${RUNNER_TEMP}/runtime-requirements.txt"
+          # CVE-2026-137940 (Pillow ImageMath) has no fixed release; this package never calls ImageMath.
+          uvx pip-audit@2.10.1 --require-hashes --disable-pip \
+            --ignore-vuln CVE-2026-137940 \
+            --requirement "${RUNNER_TEMP}/runtime-requirements.txt"
 
   perf-budgets:
     name: Performance budgets (non-blocking)
@@ -108,15 +135,15 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Sync development dependencies
         run: |
@@ -129,20 +156,19 @@ jobs:
   docs-contract:
     name: Docs contract checks
     runs-on: ubuntu-latest
-    needs: []
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Sync development dependencies
         run: uv sync --dev --all-extras
@@ -171,15 +197,14 @@ jobs:
   docs-links:
     name: Link check (lychee offline)
     runs-on: ubuntu-latest
-    needs: []
     permissions:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Link check
-        uses: lycheeverse/lychee-action@v2
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: --offline --config lychee.toml "docs/**/*.md" README.md CHANGELOG.md llms.txt
           fail: true

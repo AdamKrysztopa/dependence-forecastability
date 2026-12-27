@@ -6,11 +6,14 @@ selection into a typed :class:`LaggedExogBundle` output.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Literal, cast
 
 import numpy as np
 
+from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.metrics.scorers import DependenceScorer, default_registry
+from forecastability.services.availability_service import require_availability
 from forecastability.services.cross_correlation_profile_service import (
     compute_cross_correlation_profile,
 )
@@ -139,9 +142,11 @@ def _lag_role(*, lag: int) -> LagRoleLabel:
     return "instant" if lag == 0 else "predictive"
 
 
-def _profile_tensor_role(*, lag: int, is_known_future: bool) -> TensorRoleLabel:
+def _profile_tensor_role(
+    *, lag: int, is_known_future: bool, minimum_legal_lag: int
+) -> TensorRoleLabel:
     """Return tensor role for a profile row."""
-    if lag >= 1:
+    if lag >= max(1, minimum_legal_lag):
         return "predictive"
     if is_known_future:
         return "known_future"
@@ -193,6 +198,8 @@ def run_lagged_exogenous_triage(
     include_cross_ami: bool = True,
     n_jobs: int = 1,
     significance_mode: Literal["phase", "none"] = "phase",
+    horizon: int | None = None,
+    availability: dict[str, DriverAvailability] | None = None,
 ) -> LaggedExogBundle:
     """Run fixed-lag exogenous triage and return a typed lagged-exog bundle.
 
@@ -222,6 +229,11 @@ def run_lagged_exogenous_triage(
             rows with ``significance=None`` and
             ``significance_source="not_computed"``.  When ``"none"``, the
             ``n_surrogates >= 99`` floor is not enforced.
+        horizon: Forecast horizon; needs *availability*.
+        availability: When each driver becomes known; needs *horizon* and an entry
+            for every driver. Lags that are not known at the forecast origin are
+            never selected and get the ``diagnostic`` tensor role. Without it, every
+            lag from 1 is treated as usable.
 
     Returns:
         Composite :class:`LaggedExogBundle` with profile rows and sparse selections.
@@ -246,6 +258,23 @@ def run_lagged_exogenous_triage(
         known_future_drivers=known_future_drivers,
         driver_names=set(validated_drivers),
     )
+    minimum_legal_lags = dict.fromkeys(validated_drivers, 1)
+    if (horizon is None) != (availability is None):
+        raise ValueError("horizon and availability must be given together")
+    if horizon is not None and availability is not None:
+        require_availability(validated_drivers, availability)
+        declared = sorted(
+            name for name, entry in availability.items() if entry.role == "known_future"
+        )
+        if known_future_drivers is not None and known_future_driver_names != declared:
+            raise ValueError(
+                f"known_future_drivers {known_future_driver_names} disagrees with "
+                f"availability {declared}"
+            )
+        known_future_driver_names = declared
+        minimum_legal_lags = {
+            name: entry.minimum_legal_lag(horizon) for name, entry in availability.items()
+        }
     known_future_driver_set = set(known_future_driver_names)
 
     lag_start, lag_end = _lag_domain(
@@ -322,6 +351,7 @@ def run_lagged_exogenous_triage(
                     tensor_role=_profile_tensor_role(
                         lag=lag,
                         is_known_future=is_known_future_driver,
+                        minimum_legal_lag=minimum_legal_lags[driver_name],
                     ),
                     correlation=corr_value,
                     cross_ami=ami_value,
@@ -335,18 +365,20 @@ def run_lagged_exogenous_triage(
                 )
             )
 
-        selected_lags.extend(
-            select_sparse_lags(
-                validated_target,
-                driver_series,
-                max_lag=max_lag,
-                scorer=mi_scorer,
-                config=selector_config,
-                random_state=seed,
-                target_name=target_name,
-                driver_name=driver_name,
+        first_candidate = max(selector_config.min_lag, minimum_legal_lags[driver_name])
+        if first_candidate <= max_lag or availability is None:
+            selected_lags.extend(
+                select_sparse_lags(
+                    validated_target,
+                    driver_series,
+                    max_lag=max_lag,
+                    scorer=mi_scorer,
+                    config=replace(selector_config, min_lag=first_candidate),
+                    random_state=seed,
+                    target_name=target_name,
+                    driver_name=driver_name,
+                )
             )
-        )
 
         if is_known_future_driver:
             selected_lags.append(
@@ -376,5 +408,7 @@ def run_lagged_exogenous_triage(
         profile_rows=profile_rows,
         selected_lags=selected_lags,
         known_future_drivers=known_future_driver_names,
+        horizon=horizon,
+        availability=availability or {},
         metadata=metadata,
     )

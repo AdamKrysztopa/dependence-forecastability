@@ -7,6 +7,8 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from forecastability.domain.value_objects.availability import DriverAvailability
+
 
 class MetricCurve(BaseModel):
     """Container for a metric curve and significance bands."""
@@ -332,7 +334,33 @@ class LaggedExogBundle(BaseModel):
     profile_rows: list[LaggedExogProfileRow]
     selected_lags: list[LaggedExogSelectionRow]
     known_future_drivers: list[str] = Field(default_factory=list)
+    horizon: int | None = Field(
+        default=None,
+        ge=1,
+        exclude_if=lambda value: value is None,
+        description="Forecast horizon the lags were judged against; None when not declared.",
+    )
+    availability: dict[str, DriverAvailability] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: len(value) == 0,
+        description="When each driver becomes known; empty when not declared.",
+    )
     metadata: dict[str, str | int | float] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _no_look_ahead(self) -> LaggedExogBundle:
+        if not self.availability:
+            return self
+        if self.horizon is None:
+            raise ValueError("availability needs a horizon")
+        for row in self.selected_lags:
+            minimum = self.availability[row.driver].minimum_legal_lag(self.horizon)
+            if row.selected_for_tensor and row.lag < minimum:
+                raise ValueError(
+                    f"{row.driver}: selected lag {row.lag} is not known at the forecast "
+                    f"origin; the smallest legal lag is {minimum}"
+                )
+        return self
 
 
 class CovariantMethodConditioning(BaseModel):
@@ -541,6 +569,7 @@ RoutingCautionFlag = Literal[
     "low_informative_mass_fraction",
     "geometry_threshold_borderline",
     "nonstationarity_risk",
+    "intermittent_demand",
 ]
 
 

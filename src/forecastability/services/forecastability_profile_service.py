@@ -99,6 +99,7 @@ def build_forecastability_profile(
             model_now="NONE — No informative horizons detected; naive/seasonal naive recommended.",
             review_horizons=[],
             avoid_horizons=[],
+            significant_horizons=None if sig_raw_lags is None else [],
         )
 
     horizons = list(range(1, len(raw_curve) + 1))
@@ -133,4 +134,7 @@ def build_forecastability_profile(
         model_now=model_now,
         review_horizons=informative_horizons,
         avoid_horizons=avoid_horizons,
+        significant_horizons=(
+            None if sig_raw_lags is None else sorted(int(lag) + 1 for lag in sig_raw_lags)
+        ),
     )

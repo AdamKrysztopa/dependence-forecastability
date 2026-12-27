@@ -6,7 +6,6 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
 
 from forecastability.utils.types import (
     CanonicalExampleResult,
@@ -86,6 +85,8 @@ def compute_rank_associations(
     table: pd.DataFrame,
 ) -> pd.DataFrame:
     """Compute Spearman rank correlations by model/horizon."""
+    from scipy.stats import spearmanr
+
     rows: list[dict[str, str | int | float]] = []
 
     pairs = table[["model_name", "horizon"]].drop_duplicates()

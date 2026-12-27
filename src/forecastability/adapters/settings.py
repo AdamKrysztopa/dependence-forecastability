@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _reveal(secret: SecretStr | None) -> str | None:
+    return None if secret is None else secret.get_secret_value()
 
 
 class InfraSettings(BaseSettings):
@@ -19,23 +24,32 @@ class InfraSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Context7 (library docs MCP) — env var name is CONTEXT7
-    context7: str | None = None
+    context7: SecretStr | None = None
 
     # OpenAI
-    openai_api_key: str | None = None
+    openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-4o"
 
     # Anthropic
-    anthropic_api_key: str | None = None
+    anthropic_api_key: SecretStr | None = None
     anthropic_model: str = "claude-sonnet-4-5"
 
     # xAI (Grok)
-    xai_api_key: str | None = None
+    xai_api_key: SecretStr | None = None
     xai_model: str = "grok-3"
 
     # Triage behaviour
     triage_enable_streaming: bool = False
     triage_default_significance_mode: str = "surrogate"
+
+    # HTTP request limits (POST /triage and GET /triage/stream)
+    http_max_series_length: int = Field(
+        default=10_000, ge=1, description="Longest accepted series, in observations."
+    )
+    http_max_lag: int = Field(default=200, ge=1, description="Largest accepted max_lag.")
+    http_max_surrogates: int = Field(
+        default=1_999, ge=99, description="Largest accepted surrogate count."
+    )
 
     # MCP server
     mcp_host: str = "localhost"
@@ -43,11 +57,11 @@ class InfraSettings(BaseSettings):
 
     def get_context7_api_key(self) -> str | None:
         """Return the Context7 API key, or None if not configured."""
-        return self.context7
+        return _reveal(self.context7)
 
     def get_openai_api_key(self) -> str | None:
         """Return the OpenAI API key, or None if not configured."""
-        return self.openai_api_key
+        return _reveal(self.openai_api_key)
 
     def get_openai_model(self) -> str:
         """Return the configured OpenAI model identifier."""
@@ -55,7 +69,7 @@ class InfraSettings(BaseSettings):
 
     def get_anthropic_api_key(self) -> str | None:
         """Return the Anthropic API key, or None if not configured."""
-        return self.anthropic_api_key
+        return _reveal(self.anthropic_api_key)
 
     def get_anthropic_model(self) -> str:
         """Return the configured Anthropic model identifier."""
@@ -63,7 +77,7 @@ class InfraSettings(BaseSettings):
 
     def get_xai_api_key(self) -> str | None:
         """Return the xAI API key, or None if not configured."""
-        return self.xai_api_key
+        return _reveal(self.xai_api_key)
 
     def get_xai_model(self) -> str:
         """Return the configured xAI model identifier."""

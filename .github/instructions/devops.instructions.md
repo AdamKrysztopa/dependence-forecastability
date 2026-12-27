@@ -65,7 +65,7 @@ When packaging or publish automation changes, also run:
 
 ```bash
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 ```
 
 If a workflow path cannot be exercised locally, say exactly which GitHub event remains to be verified

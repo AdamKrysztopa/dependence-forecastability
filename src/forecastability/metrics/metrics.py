@@ -7,7 +7,6 @@ import warnings
 from typing import Any, Literal
 
 import numpy as np
-from sklearn.feature_selection import mutual_info_regression
 
 from forecastability.kernels.ksg2_curve_kernel import KSG2CurveKernel
 from forecastability.metrics._lag_design import (
@@ -35,6 +34,8 @@ compute_gcmi_at_lag: Any = importlib.import_module(
 # and GCMI routing does not reduce the approximation further.
 _GCMI_CARDINALITY_THRESHOLD: float = 0.1
 
+AmiEstimator = Literal["ksg2", "ksg1_sklearn", "gcmi"]
+
 # RVH-F07: discrete-alphabet warning threshold.  When unique values < 20,
 # emit a UserWarning recommending a discrete-MI estimator.
 _DISCRETE_ALPHABET_WARNING_THRESHOLD: int = 20
@@ -51,6 +52,19 @@ def _scale_series(ts: np.ndarray) -> np.ndarray:
     return (ts - ts.mean()) / (std if std > 0.0 else 1.0)
 
 
+def resolve_ami_estimator(ts: np.ndarray, estimator: AmiEstimator = "ksg2") -> AmiEstimator:
+    """Return the estimator :func:`compute_ami` applies to *ts*.
+
+    Tie-heavy series are routed to GCMI. Phase surrogates of such a series are
+    continuous and would not be, so a surrogate test must resolve the estimator
+    once, on the observed series, and reuse it for every surrogate.
+    """
+    arr = np.asarray(ts, dtype=float).ravel()
+    if np.unique(arr).size / max(arr.size, 1) < _GCMI_CARDINALITY_THRESHOLD:
+        return "gcmi"
+    return estimator
+
+
 def compute_ami(
     ts: np.ndarray,
     max_lag: int,
@@ -58,7 +72,7 @@ def compute_ami(
     n_neighbors: int = 8,
     min_pairs: int = 30,
     random_state: int = 42,
-    estimator: Literal["ksg2", "ksg1_sklearn"] = "ksg2",
+    estimator: AmiEstimator = "ksg2",
 ) -> np.ndarray:
     """Compute horizon-specific average mutual information.
 
@@ -71,7 +85,9 @@ def compute_ami(
     random_state: Base random seed.
     estimator: "ksg2" (default, v0.5.0) uses KSG-II with Chebyshev cKDTree +
         median over k in {3,5,8}. "ksg1_sklearn" reproduces v0.4.3 KSG-I numerics
-        via sklearn.mutual_info_regression (single k=n_neighbors).
+        via sklearn.mutual_info_regression (single k=n_neighbors). "gcmi" forces
+        Gaussian Copula MI; surrogate nulls use it so that a tie-heavy observed
+        series and its continuous surrogates share one estimator.
 
     Notes
     -----
@@ -102,8 +118,7 @@ def compute_ami(
             stacklevel=2,
         )
     n_total = arr_check.size
-    cardinality_ratio = n_unique / max(n_total, 1)
-    if cardinality_ratio < _GCMI_CARDINALITY_THRESHOLD:
+    if estimator == "gcmi" or n_unique / max(n_total, 1) < _GCMI_CARDINALITY_THRESHOLD:
         # Heavy-tie discrete: use GCMI for robustness (module-level binding above).
         arr = validate_time_series(ts, min_length=max_lag + min_pairs + 1)
         gcmi_vals = np.zeros(max_lag, dtype=float)
@@ -131,6 +146,8 @@ def compute_ami(
 
             x = arr[:-horizon].reshape(-1, 1)
             y = arr[horizon:]
+            from sklearn.feature_selection import mutual_info_regression
+
             value = mutual_info_regression(
                 x,
                 y,
@@ -141,7 +158,7 @@ def compute_ami(
 
         return ami
     else:
-        raise ValueError(f"estimator must be 'ksg2' or 'ksg1_sklearn', got {estimator!r}")
+        raise ValueError(f"estimator must be 'ksg2', 'ksg1_sklearn' or 'gcmi', got {estimator!r}")
 
 
 def _build_conditioning_matrix(ts: np.ndarray, lag: int) -> np.ndarray:
@@ -251,6 +268,8 @@ def compute_pami_linear_residual(
             else:
                 res_past, res_future = residualize_with_qr(z, (past, future))
 
+            from sklearn.feature_selection import mutual_info_regression
+
             value = mutual_info_regression(
                 res_past.reshape(-1, 1),
                 res_future,
@@ -326,6 +345,8 @@ def compute_ami_at_horizon(
         arr = _scale_series(arr)
         x = arr[:-h].reshape(-1, 1)
         y = arr[h:]
+        from sklearn.feature_selection import mutual_info_regression
+
         value = mutual_info_regression(
             x,
             y,
@@ -395,6 +416,8 @@ def compute_pami_at_horizon(
         values = kernel._estimate_horizon(res_past, res_future, k_list=k_list, k_max=k_max)
         return max(float(np.nanmedian(values)), 0.0)
     else:
+        from sklearn.feature_selection import mutual_info_regression
+
         value = mutual_info_regression(
             res_past.reshape(-1, 1),
             res_future,

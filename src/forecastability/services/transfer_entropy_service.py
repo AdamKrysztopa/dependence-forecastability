@@ -10,7 +10,7 @@ from forecastability.services.diagnostics.predictive_information_gain import (
     compute_predictive_information_gain_curve,
 )
 
-# Legacy shim — will be removed in v0.6.0
+# Legacy shim — will be removed in v0.7.0
 compute_transfer_entropy_curve = compute_predictive_information_gain_curve
 
 __all__ = [

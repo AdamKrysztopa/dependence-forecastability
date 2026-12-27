@@ -4,7 +4,7 @@ Reproduces v0.4.3 compute_ami numerics bit-identically when estimator='ksg1_skle
 is passed to any public AMI/pAMI function.
 
 PurePythonBatchedKnnMiKernel alias is preserved here for backward compatibility
-with existing tests. It will be removed in v0.6.0.
+with existing tests. It will be removed in v0.7.0.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-from sklearn.feature_selection import mutual_info_regression
 
 
 class Ksg1SklearnKernel:
@@ -38,6 +37,7 @@ class Ksg1SklearnKernel:
         -------
         np.ndarray: Shape (H,), float64. Single-k, no median aggregation.
         """
+        from sklearn.feature_selection import mutual_info_regression
         from sklearn.preprocessing import StandardScaler
 
         arr = StandardScaler().fit_transform(series.reshape(-1, 1)).ravel()
@@ -55,14 +55,14 @@ class Ksg1SklearnKernel:
         return result
 
 
-# Backward-compatibility alias — removed in v0.6.0
+# Backward-compatibility alias — removed in v0.7.0
 class PurePythonBatchedKnnMiKernel:
     """Deprecated. Use Ksg1SklearnKernel or KSG2CurveKernel instead."""
 
     def __init__(self) -> None:
         warnings.warn(
             "PurePythonBatchedKnnMiKernel is deprecated in v0.5.0 and will be removed "
-            "in v0.6.0. Use KSG2CurveKernel (default) or Ksg1SklearnKernel (legacy).",
+            "in v0.7.0. Use KSG2CurveKernel (default) or Ksg1SklearnKernel (legacy).",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -75,6 +75,8 @@ class PurePythonBatchedKnnMiKernel:
         n_neighbors: int,
         random_state: int,
     ) -> np.ndarray:
+        from sklearn.feature_selection import mutual_info_regression
+
         if not pairs:
             return np.empty(0, dtype=np.float64)
         results = []

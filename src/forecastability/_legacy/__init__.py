@@ -353,7 +353,7 @@ def __getattr__(name: str) -> Any:  # Any: legacy resolver returns heterogeneous
 
     warnings.warn(
         f"forecastability.{name} is part of the legacy surface and will be removed "
-        "in v0.6.0. Import it directly from its canonical module. "
+        "in v0.7.0. Import it directly from its canonical module. "
         "See docs/migration/v0.4.x_to_v0.5.0.md.",
         DeprecationWarning,
         stacklevel=3,

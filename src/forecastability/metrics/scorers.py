@@ -10,8 +10,6 @@ from typing import Any, Literal, Protocol, runtime_checkable
 import numpy as np
 from scipy.spatial import cKDTree  # type: ignore[attr-defined]
 from scipy.spatial.distance import pdist, squareform
-from scipy.stats import kendalltau, spearmanr
-from sklearn.feature_selection import mutual_info_regression
 
 # Scorer contracts live in ports (inner ring); ``metrics -> ports`` is inward.
 # Re-exported here so ``forecastability.metrics.scorers.{DependenceScorer,
@@ -192,6 +190,8 @@ def _mi_scorer(
     random_state: int = 42,
 ) -> float:
     """kNN mutual information via sklearn ``mutual_info_regression``."""
+    from sklearn.feature_selection import mutual_info_regression
+
     value = mutual_info_regression(
         past.reshape(-1, 1),
         future,
@@ -309,6 +309,8 @@ def _spearman_scorer(
     random_state: int = 42,
 ) -> float:
     """Absolute Spearman rank correlation."""
+    from scipy.stats import spearmanr
+
     del random_state
     if past.std() == 0.0 or future.std() == 0.0:  # constant array guard
         return 0.0
@@ -323,6 +325,8 @@ def _kendall_scorer(
     random_state: int = 42,
 ) -> float:
     """Absolute Kendall tau-b correlation."""
+    from scipy.stats import kendalltau
+
     del random_state
     tau, _ = kendalltau(past, future)
     return 0.0 if np.isnan(tau) else float(abs(tau))

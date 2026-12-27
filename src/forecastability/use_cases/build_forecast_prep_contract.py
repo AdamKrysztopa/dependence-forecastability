@@ -6,8 +6,14 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
+from forecastability.domain.results.input_screen import InputScreenResult
+from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.services import calendar_feature_service
 from forecastability.services.calendar_feature_service import generate_calendar_features
+from forecastability.services.forecast_prep_availability import (
+    map_input_screen_recommendations,
+    restrict_to_legal_lags,
+)
 from forecastability.services.forecast_prep_lagged_covariates import (
     map_lag_aware_covariate_recommendations,
 )
@@ -43,10 +49,33 @@ def _dedupe_preserve_order(values: list[str]) -> list[str]:
     return out
 
 
+def _declared_availability(
+    *,
+    availability: dict[str, DriverAvailability] | None,
+    lagged_exog_bundle: LaggedExogBundle | None,
+    lag_aware_result: LagAwareModMRMRResult | None,
+    input_screen: InputScreenResult | None,
+) -> dict[str, DriverAvailability]:
+    """Merge the argument with what the covariate source declares; reject a conflict."""
+    declared: dict[str, DriverAvailability] = {}
+    if lagged_exog_bundle is not None:
+        declared.update(lagged_exog_bundle.availability)
+    if lag_aware_result is not None:
+        declared.update(lag_aware_result.config.availability)
+    if input_screen is not None:
+        declared.update({row.driver: row.availability for row in input_screen.rows})
+    for name, entry in (availability or {}).items():
+        if declared.get(name, entry) != entry:
+            raise ValueError(f"{name}: availability disagrees with the covariate source")
+        declared[name] = entry
+    return declared
+
+
 def _resolve_known_future_driver_names(
     *,
     known_future_drivers: dict[str, bool] | None,
     lagged_exog_bundle: LaggedExogBundle | None,
+    declared: dict[str, DriverAvailability],
 ) -> set[str]:
     """Resolve known-future drivers from user and lagged-exog metadata."""
     known_future: set[str] = set(
@@ -61,6 +90,11 @@ def _resolve_known_future_driver_names(
                 f"known_future_drivers values must be bool entries, got {name}={is_known_future!r}"
             )
         if is_known_future:
+            if name in declared and declared[name].role != "known_future":
+                raise ValueError(
+                    f"{name} is passed as known-future, but its availability is "
+                    f"{declared[name].role!r}"
+                )
             known_future.add(name)
     return known_future
 
@@ -70,9 +104,10 @@ def _resolve_source_goal(
     triage_result: TriageResult,
     lagged_exog_bundle: LaggedExogBundle | None,
     lag_aware_result: LagAwareModMRMRResult | None,
+    input_screen: InputScreenResult | None,
 ) -> Literal["univariate", "covariant", "lagged_exogenous"]:
     """Resolve source-goal label for ForecastPrepContract."""
-    if lagged_exog_bundle is not None or lag_aware_result is not None:
+    if lagged_exog_bundle is not None or lag_aware_result is not None or input_screen is not None:
         return "lagged_exogenous"
     goal_value = str(getattr(triage_result.request.goal, "value", triage_result.request.goal))
     if goal_value == "exogenous":
@@ -97,21 +132,49 @@ def _validate_covariate_source_inputs(
     *,
     lagged_exog_bundle: LaggedExogBundle | None,
     lag_aware_result: LagAwareModMRMRResult | None,
+    input_screen: InputScreenResult | None,
 ) -> None:
     """Reject ambiguous covariate-source combinations.
 
     Args:
         lagged_exog_bundle: Optional lagged-exogenous screening output.
         lag_aware_result: Optional lag-aware ModMRMR selection output.
+        input_screen: Optional input-screen output.
 
     Raises:
-        ValueError: If both covariate sources are provided at once.
+        ValueError: If more than one covariate source is provided.
     """
-    if lagged_exog_bundle is not None and lag_aware_result is not None:
+    sources = (lagged_exog_bundle, lag_aware_result, input_screen)
+    if sum(source is not None for source in sources) > 1:
         raise ValueError(
-            "Provide at most one covariate source: lagged_exog_bundle or "
-            "lag_aware_result. Passing both is ambiguous."
+            "Provide at most one covariate source: lagged_exog_bundle, "
+            "lag_aware_result, or input_screen. Passing more than one is ambiguous."
         )
+
+
+def _resolve_horizon(
+    *,
+    horizon: int | None,
+    lagged_exog_bundle: LaggedExogBundle | None,
+    lag_aware_result: LagAwareModMRMRResult | None,
+    input_screen: InputScreenResult | None,
+) -> int | None:
+    """Take the horizon from the covariate source, and reject a conflicting one.
+
+    Lags that are legal at one horizon may not be known at a longer one.
+    """
+    declared = input_screen.horizon if input_screen is not None else None
+    if lagged_exog_bundle is not None:
+        declared = lagged_exog_bundle.horizon
+    if lag_aware_result is not None and lag_aware_result.config.availability:
+        declared = lag_aware_result.config.forecast_horizon
+    if declared is None:
+        return horizon
+    if horizon is not None and horizon != declared:
+        raise ValueError(
+            f"horizon={horizon} disagrees with the covariate source, built for horizon={declared}"
+        )
+    return declared
 
 
 def _calendar_covariate_rows(
@@ -168,13 +231,18 @@ def build_forecast_prep_contract(
     add_calendar_features: bool = True,
     calendar_locale: str | None = None,
     datetime_index: pd.DatetimeIndex | None = None,
+    input_screen: InputScreenResult | None = None,
+    availability: dict[str, DriverAvailability] | None = None,
 ) -> ForecastPrepContract:
     """Build a ForecastPrepContract from deterministic triage outputs.
 
     Args:
         triage_result: Output of ``run_triage()``. Determines blocked state and
             primary lags.
-        horizon: Forecast horizon in samples.
+        horizon: Forecast horizon in samples. A covariate source that declares
+            availability sets it, and a different value is rejected. A
+            ``lag_aware_result`` without availability, selected for a shorter
+            horizon, only adds the caution ``horizon_exceeds_lag_selection_horizon``.
         target_frequency: Pandas-compatible target frequency string.
         lagged_exog_bundle: Optional output of ``run_lagged_exogenous_triage()``.
         lag_aware_result: Optional output of ``run_lag_aware_mod_mrmr()``.
@@ -184,13 +252,21 @@ def build_forecast_prep_contract(
         add_calendar_features: Inject deterministic calendar future covariates.
         calendar_locale: Locale used by the optional holidays integration.
         datetime_index: Datetime index aligned with the target series.
+        input_screen: Optional output of ``run_input_screen()``. Only drivers with
+            the verdict ``use`` or ``use_with_caution`` are exported, at their
+            significant legal lags; the others are listed as rejected.
+        availability: Optional availability of the drivers in *lagged_exog_bundle*
+            or *lag_aware_result*; needs a horizon. Lags that are not known at the
+            forecast origin are dropped, and a driver without any other lag is
+            listed as rejected.
 
     Returns:
         Frozen ForecastPrepContract.
 
     Raises:
-        ValueError: If ``horizon`` is invalid or both covariate sources are
-            provided.
+        ValueError: If ``horizon`` is invalid or conflicts with the covariate
+            source, if more than one covariate source is provided, or if
+            *availability* or *known_future_drivers* does not match the drivers.
     """
     if horizon is not None and horizon < 1:
         raise ValueError(f"horizon must be >= 1 when provided, got {horizon}")
@@ -198,7 +274,19 @@ def build_forecast_prep_contract(
     _validate_covariate_source_inputs(
         lagged_exog_bundle=lagged_exog_bundle,
         lag_aware_result=lag_aware_result,
+        input_screen=input_screen,
     )
+    horizon = _resolve_horizon(
+        horizon=horizon,
+        lagged_exog_bundle=lagged_exog_bundle,
+        lag_aware_result=lag_aware_result,
+        input_screen=input_screen,
+    )
+    if availability is not None:
+        if lagged_exog_bundle is None and lag_aware_result is None:
+            raise ValueError("availability needs a lagged_exog_bundle or a lag_aware_result")
+        if horizon is None:
+            raise ValueError("availability needs a horizon")
 
     resolved_routing = _resolve_routing_recommendation(
         routing_recommendation=routing_recommendation,
@@ -211,13 +299,32 @@ def build_forecast_prep_contract(
     known_future_driver_names = _resolve_known_future_driver_names(
         known_future_drivers=known_future_drivers,
         lagged_exog_bundle=lagged_exog_bundle,
+        declared=_declared_availability(
+            availability=availability,
+            lagged_exog_bundle=lagged_exog_bundle,
+            lag_aware_result=lag_aware_result,
+            input_screen=input_screen,
+        ),
     )
+    if input_screen is not None:
+        known_future_driver_names |= {
+            row.driver for row in input_screen.rows if row.availability.role == "known_future"
+        }
 
     caution_flags: list[str] = []
     if triage_result.blocked:
         caution_flags.append("blocked_readiness_status")
     if resolved_routing is not None:
         caution_flags.extend(str(flag) for flag in resolved_routing.caution_flags)
+
+    if (
+        lag_aware_result is not None
+        and horizon is not None
+        and horizon > lag_aware_result.config.forecast_horizon
+    ):
+        caution_flags.append("horizon_exceeds_lag_selection_horizon")
+    if input_screen is not None and input_screen.demand_pattern.is_intermittent:
+        caution_flags.append("intermittent_demand")
 
     if triage_result.blocked:
         lag_rows = []
@@ -243,7 +350,13 @@ def build_forecast_prep_contract(
                 contract_confidence=contract_confidence,
             )
         )
-        if lag_aware_result is not None:
+        if input_screen is not None:
+            covariate_rows, covariate_notes = map_input_screen_recommendations(
+                input_screen=input_screen,
+                contract_confidence=contract_confidence,
+            )
+            target_history_context = None
+        elif lag_aware_result is not None:
             covariate_rows, covariate_notes, target_history_context = (
                 map_lag_aware_covariate_recommendations(
                     lag_aware_result=lag_aware_result,
@@ -257,6 +370,11 @@ def build_forecast_prep_contract(
                 contract_confidence=contract_confidence,
             )
             target_history_context = None
+        if availability is not None and horizon is not None:
+            covariate_rows, dropped_notes = restrict_to_legal_lags(
+                covariate_rows, availability=availability, horizon=horizon
+            )
+            covariate_notes.extend(dropped_notes)
         calendar_rows, calendar_features, calendar_cautions = _calendar_covariate_rows(
             add_calendar_features=add_calendar_features,
             datetime_index=datetime_index,
@@ -264,7 +382,7 @@ def build_forecast_prep_contract(
         )
         covariate_rows.extend(calendar_rows)
         contract_covariate_rows = []
-        if lag_aware_result is not None or lagged_exog_bundle is not None:
+        if any(s is not None for s in (lag_aware_result, lagged_exog_bundle, input_screen)):
             contract_covariate_rows = [*covariate_rows]
         allowed_zero_future_names = set(calendar_features) | known_future_driver_names
         validate_covariate_recommendations(
@@ -303,6 +421,7 @@ def build_forecast_prep_contract(
             triage_result=triage_result,
             lagged_exog_bundle=lagged_exog_bundle,
             lag_aware_result=lag_aware_result,
+            input_screen=input_screen,
         ),
         blocked=triage_result.blocked,
         readiness_status=triage_result.readiness.status.value,

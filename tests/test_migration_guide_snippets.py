@@ -18,6 +18,7 @@ import pytest
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _ar1_series(n: int = 300, phi: float = 0.7, seed: int = 42) -> np.ndarray:
     """Return a short AR(1) series for snippet tests."""
     from forecastability import generate_ar1
@@ -222,8 +223,7 @@ def test_section8_low_cardinality_warning() -> None:
 
     warning_messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
     assert any(
-        "low cardinality" in m.lower() or "cardinality" in m.lower()
-        for m in warning_messages
+        "low cardinality" in m.lower() or "cardinality" in m.lower() for m in warning_messages
     ), f"Expected low-cardinality UserWarning; got: {warning_messages}"
 
 

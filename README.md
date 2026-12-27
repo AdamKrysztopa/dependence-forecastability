@@ -13,6 +13,48 @@ should come before model selection:
 > **Does this time series contain exploitable structure, and what should a
 > forecasting model be allowed to use?**
 
+```python
+from forecastability import (
+    DriverAvailability,
+    generate_demand_driver_panel,
+    run_input_screen,
+)
+
+if __name__ == "__main__":
+    panel, _ = generate_demand_driver_panel(random_state=42)
+
+    result = run_input_screen(
+        panel["filter_demand"].to_numpy(),
+        {
+            name: panel[name].to_numpy()
+            for name in ["filters_invoiced", "service_visits_booked", "units_commissioned"]
+        },
+        horizon=7,
+        availability={
+            "filters_invoiced": DriverAvailability(role="past_only"),
+            "service_visits_booked": DriverAvailability(role="known_future"),
+            "units_commissioned": DriverAvailability(role="delayed", publication_delay=3),
+        },
+        max_lag=21,
+    )
+    print(result.to_markdown())
+```
+
+| Driver | Available | Legal lags | Peak lag | Cross-AMI | Retention | Verdict | Reason |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- |
+| filters_invoiced | Past values | 7–21 | 7 | 0.102 | 0% at lag 7 | Exclude | Repeats the target's own history |
+| service_visits_booked | Known in advance | 0–21 | 0 | 0.070 | – | Use | Known in advance, with a significant signal |
+| units_commissioned | Published late (3) | 10–21 | 12 | 0.063 | 91% at lag 12 | Use | Adds to the target's own history |
+
+Invoices correlate with demand at 0.98 and still add nothing: a forecast made
+seven days ahead already has the older demand they repeat. For each driver the
+screen checks which lags are known when the forecast is made and whether the
+signal is significant. For a driver that is not known in advance, it also
+measures how much of the signal is left after the target's own history, at any
+significant lag. It is a pre-modeling screen, not a back-test, and it does not
+establish cause. See
+[Screen candidate drivers](docs/how-to/screen_candidate_drivers.md).
+
 It is **not another forecasting library**.  
 It is a deterministic pre-modeling layer that helps you inspect readiness,
 informative horizons, target lags, seasonality structure, covariate usefulness,
@@ -22,16 +64,16 @@ MLForecast, StatsForecast, Nixtla, sklearn, Prophet, or custom models.
 [![CI](https://github.com/AdamKrysztopa/dependence-forecastability/actions/workflows/ci.yml/badge.svg)](https://github.com/AdamKrysztopa/dependence-forecastability/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/dependence-forecastability.svg)](https://pypi.org/project/dependence-forecastability/)
 [![PyPI Downloads](https://static.pepy.tech/personalized-badge/dependence-forecastability?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/dependence-forecastability)
-[![Python 3.11–3.12](https://img.shields.io/badge/python-3.11%E2%80%933.12-blue.svg)](https://python.org)
+[![Python 3.11–3.14](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Research base](https://img.shields.io/badge/research%20base-AMI%20%2B%20pAMI%20%2B%20causal%20screening-2E8B57.svg)](docs/theory)
 [![Examples](https://img.shields.io/badge/examples-forecastability--examples-0A7B83.svg)](https://github.com/AdamKrysztopa/forecastability-examples)
 
-> **v0.5.0** — Default estimator upgraded to KSG-II; true Schreiber transfer
-> entropy via `compute_transfer_entropy_ksg`; Romano-Wolf FWER correction
-> across lags by default; physical `domain/` layer; typed agent boundaries.
-> Upgrading from v0.4.x? See the
-> [migration guide](docs/migration/v0.4.x_to_v0.5.0.md).
+> **v0.6.0** — `run_input_screen` gives one verdict per candidate driver;
+> `DriverAvailability` keeps lags that are not known in time out of the
+> selection; `classify_demand_pattern` flags intermittent demand. Python 3.13 and
+> 3.14 are supported. See the [release notes](docs/releases/v0.6.0.md) and the
+> [migration guide](docs/migration/v0.5.x_to_v0.6.0.md).
 
 ---
 
@@ -93,7 +135,7 @@ pip install "dependence-forecastability[calendar]"
 Supported Python versions:
 
 ```text
-Python 3.11, 3.12
+Python 3.11, 3.12, 3.13, 3.14
 ```
 
 ---
@@ -112,7 +154,7 @@ result = run_triage(
         series=series,
         goal="univariate",
         max_lag=20,
-        n_surrogates=99,  # explicit override; v0.5.0 default is 999
+        n_surrogates=99,  # the default is 999
         random_state=42,
     )
 )
@@ -137,6 +179,7 @@ print(summary)
 
 Minimal runnable files:
 
+- [`examples/input_screen/screen_demand_drivers.py`](examples/input_screen/screen_demand_drivers.py)
 - [`examples/minimal_python.py`](examples/minimal_python.py)
 - [`examples/minimal_covariant.py`](examples/minimal_covariant.py)
 - [`examples/minimal_cli.sh`](examples/minimal_cli.sh)
@@ -147,6 +190,7 @@ Minimal runnable files:
 
 | Output | Why it matters |
 |---|---|
+| Driver verdicts | Says which inputs a model for this horizon should see, and why |
 | Readiness report | Detects cases where triage should be blocked or interpreted cautiously |
 | Informative horizons | Shows where the target contains usable lag information |
 | Primary lags | Suggests target lags for downstream modeling |
@@ -459,14 +503,12 @@ from forecastability import (
     forecast_prep_contract_to_markdown,
 )
 
-bundle = build_forecast_prep_contract(
+contract = build_forecast_prep_contract(
     triage_result,
     horizon=12,
     target_frequency="MS",
     add_calendar_features=True,
 )
-
-contract = bundle.contract
 
 print(contract.model_dump_json(indent=2))
 print(forecast_prep_contract_to_markdown(contract))

@@ -8,8 +8,9 @@ A covariate lag ``k`` is legal when::
     k >= forecast_horizon + availability_margin   (ordinary measured covariates)
 
 Known-future covariates bypass the ordinary lag cutoff when declared with
-valid provenance.  Realized future observations must not be entered as
-known-future.
+valid provenance.  A covariate with a publication delay in
+``config.availability`` has that delay added to its cutoff.  Realized future
+observations must not be entered as known-future.
 
 Target-history lags must also satisfy the same cutoff::
 
@@ -125,7 +126,9 @@ def build_forecast_safe_lag_domain(
         validated_covariates[name] = validated_cov
 
     candidate_lags = _get_candidate_lags(config)
-    cutoff = config.forecast_horizon + config.availability_margin
+    unknown = sorted(set(config.availability) - set(covariates))
+    if unknown:
+        raise ValueError(f"availability names unknown covariates: {unknown}")
 
     legal: list[ForecastSafeLagCandidate] = []
     blocked: list[BlockedLagAwareFeature] = []
@@ -134,6 +137,9 @@ def build_forecast_safe_lag_domain(
     for covariate_name in sorted(covariates):
         is_known_future = covariate_name in config.known_future_covariates
         provenance = config.known_future_covariates.get(covariate_name)
+        cutoff = config.lag_cutoff(covariate_name)
+        delay = cutoff - config.forecast_horizon - config.availability_margin
+        delay_note = f" + publication_delay={delay}" if delay else ""
 
         for lag in candidate_lags:
             feature_name = _make_feature_name(covariate_name, lag)
@@ -174,7 +180,7 @@ def build_forecast_safe_lag_domain(
                         feature_name=feature_name,
                         block_reason=(
                             f"lag={lag} < forecast_horizon={config.forecast_horizon}"
-                            f" + availability_margin={config.availability_margin}"
+                            f" + availability_margin={config.availability_margin}{delay_note}"
                         ),
                     )
                 )

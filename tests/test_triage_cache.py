@@ -104,7 +104,7 @@ class TestTriageCacheNormalisedPsd:
         def counting_psd(arr: np.ndarray, **kw: object) -> tuple[np.ndarray, np.ndarray]:
             nonlocal call_count
             call_count += 1
-            return real_psd(arr, **kw)  # type: ignore[arg-type]
+            return real_psd(arr, **kw)
 
         cache = _TriageCache()
         with patch("forecastability.use_cases.run_triage.compute_normalised_psd", counting_psd):

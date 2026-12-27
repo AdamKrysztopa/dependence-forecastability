@@ -1,14 +1,13 @@
 <!-- type: how-to -->
-<!-- Last verified against current workflows: 2026-05-05 -->
+<!-- Last verified against current workflows: 2026-12-27 -->
 
 # Automated Release Pipeline
 
-This repository uses four GitHub Actions workflows for validation and release:
+This repository uses three GitHub Actions workflows for validation and release:
 
 - [ci.yml](../../.github/workflows/ci.yml) validates pushes and pull requests to `main`.
 - [smoke.yml](../../.github/workflows/smoke.yml) runs showcase smoke checks on pushes to `main`.
-- [release.yml](../../.github/workflows/release.yml) validates a release tag and publishes the GitHub release.
-- [publish-pypi.yml](../../.github/workflows/publish-pypi.yml) publishes to PyPI and verifies the published package.
+- [publish-pypi.yml](../../.github/workflows/publish-pypi.yml) validates a release tag, builds once, publishes to PyPI, publishes the GitHub release from the same artifacts, and verifies both.
 
 ## CI workflow
 
@@ -17,7 +16,8 @@ Trigger: `push` and `pull_request` on `main`.
 | Job | Runtime | Current gate |
 | --- | --- | --- |
 | `repo-contract` | Python 3.12 | `scripts/check_repo_contract.py`, `scripts/check_markdown_links.py`, `scripts/check_readme_surface.py` |
-| `quality` | Python 3.11 and 3.12 | `ruff`, `markdownlint-cli2`, `ty`, `pytest -q -ra -n auto`, `uv build` |
+| `quality` | Python 3.11, 3.12, 3.13, and 3.14 | `ruff check`, `ruff format --check`, `markdownlint-cli2`, `ty`, `pytest -q -ra -n auto -m "not perf_budget"`, `uv build` |
+| `dependency-audit` | GitHub Action | `pip-audit` over the locked runtime dependencies |
 | `docs-contract` | Python 3.12 | `check_docs_contract.py` subcommands for import contract, version coherence, terminology, plan lifecycle, no-framework-imports, root-path-pinned, and version-consistent |
 | `docs-links` | GitHub Action | `lychee-action` in offline mode over docs, README, CHANGELOG, and `llms.txt` |
 
@@ -71,14 +71,15 @@ uv run scripts/run_showcase_lag_aware_catt_mod_mrmr.py --smoke --quiet
 
 Trigger: `push` on tags matching `v*`.
 
-Current release-tag parity from [release.yml](../../.github/workflows/release.yml):
+Current parity from the `build-dist` and `wheel-smoke` jobs of [publish-pypi.yml](../../.github/workflows/publish-pypi.yml):
 
 - The tag must match the package version in `pyproject.toml`.
 - The release notes file `docs/releases/vX.Y.Z.md` must exist for the pushed tag.
 - The workflow runs a covariant import sanity check before packaging.
 - The workflow runs `scripts/check_repo_contract.py --release-tag ...`.
-- The workflow builds artifacts with `uv build` and validates them with `uv run twine check dist/*`.
-- The workflow smoke-installs the built wheel with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs.
+- The workflow runs `ruff check`, `ruff format --check`, `ty`, and `pytest -q -ra -n auto -m "not perf_budget"`.
+- The workflow builds artifacts with `uv build` and validates them with `uvx twine@7.0.0 check dist/*`.
+- The workflow smoke-installs the built wheel on Python 3.11 and 3.14 with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs.
 
 Local parity commands for the workflow, plus the lag-aware regression fixture verification used in release prep:
 
@@ -93,7 +94,7 @@ uv run python -c "from forecastability.use_cases.run_covariant_analysis import r
 uv run python scripts/check_repo_contract.py --release-tag "${TAG}"
 uv run python scripts/rebuild_lag_aware_mod_mrmr_regression_fixtures.py --verify
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 
 wheel_path="$(ls dist/*.whl | head -1)"
 python -m venv /tmp/release-wheel-smoke
@@ -133,18 +134,11 @@ print("wheel smoke test: stable facades OK")
 PY
 ```
 
-After `build-dist`, the `publish-release` job creates or updates the GitHub release from the tag and uploads the built distribution artifacts.
+After `wheel-smoke` passes, the remaining jobs run in this order:
 
-## PyPI publication workflow
-
-Trigger: `push` on tags matching `v*`. This workflow runs in parallel with `release.yml`.
-
-Current publish parity from [publish-pypi.yml](../../.github/workflows/publish-pypi.yml):
-
-- `build-dist` reruns `ruff`, `ty`, `pytest -q -ra -n auto`, `uv build`, and `uv run twine check dist/*`.
-- `build-dist` smoke-installs the built wheel with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs.
-- `publish-pypi` uses trusted publishing in the `pypi` environment.
-- `verify-published-release` runs `scripts/check_published_release.py --skip-github-release`.
-- `notify-sibling` sends a `repository_dispatch` event to `forecastability-examples` after publish verification.
+1. `publish-pypi` uses trusted publishing in the `pypi` environment.
+2. `github-release` creates or updates the GitHub release from the tag and uploads the same distribution artifacts.
+3. `verify-published-release` runs `scripts/check_published_release.py` against PyPI and the GitHub release.
+4. `notify-sibling` sends a `repository_dispatch` event to `forecastability-examples`.
 
 See [pypi_publication.md](pypi_publication.md) for the publish-specific setup and local wheel smoke commands, and see [release_checklist.md](release_checklist.md) for the full pre-tag sequence.

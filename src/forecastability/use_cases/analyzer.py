@@ -12,6 +12,7 @@ from typing import Any, Literal, cast
 import numpy as np
 
 from forecastability.domain.models.analyze_result import AnalyzeResult
+from forecastability.domain.results.significance_correction import SignificanceCorrection
 from forecastability.metrics.metrics import (
     compute_ami,
     compute_pami_linear_residual,
@@ -54,6 +55,7 @@ from forecastability.utils.state import AnalyzerState
 from forecastability.utils.validation import validate_time_series
 
 _TE_MIN_PAIRS = 50
+SIGNIFICANCE_ALPHA = 0.05
 
 
 def _te_partial_not_supported_error() -> ValueError:
@@ -78,11 +80,13 @@ class ForecastabilityAnalyzer:
         random_state: int = 42,
         *,
         method: str = "mi",
+        significance_correction: SignificanceCorrection = "none",
     ) -> None:
         if n_surrogates < 99:
             raise ValueError("n_surrogates must be >= 99")
         self.n_surrogates = n_surrogates
         self.random_state = random_state
+        self.significance_correction: SignificanceCorrection = significance_correction
         self._registry: ScorerRegistryProtocol = default_registry()
         self._state = AnalyzerState(method=method)
 
@@ -284,7 +288,8 @@ class ForecastabilityAnalyzer:
             metric_name=metric_name,
             max_lag=max_lag,
             n_surrogates=self.n_surrogates,
-            alpha=0.05,
+            alpha=SIGNIFICANCE_ALPHA,
+            correction=self.significance_correction,
             n_neighbors=8,
             random_state=self.random_state,
             n_jobs=n_jobs,
@@ -312,16 +317,15 @@ class ForecastabilityAnalyzer:
         power for detecting linear dependence. Significance should be interpreted
         as evidence of *nonlinear* excess only for these scorers.
 
-        Uses :class:`~concurrent.futures.ThreadPoolExecutor` for parallelism
-        (scorer callables may not be picklable, so processes cannot be used here;
-        sklearn's kNN estimator partially releases the GIL).
+        Nonlinear scorers run in worker processes; cheap or unpicklable scorers
+        use threads.
 
         Args:
             which: ``"raw"`` or ``"partial"``.
             max_lag: Number of lags.
             method: Scorer name from the registry.
             min_pairs: Minimum sample pairs per horizon.
-            n_jobs: Thread-pool workers.  ``-1`` = all CPUs.  ``1`` = serial.
+            n_jobs: Workers.  ``-1`` = all CPUs.  ``1`` = serial.
 
         Returns:
             ``(lower_band, upper_band)`` arrays.
@@ -335,6 +339,8 @@ class ForecastabilityAnalyzer:
 
         if method == "te":
             self._registry.get(method)
+            if self.significance_correction != "none":
+                raise ValueError("significance_correction is not supported for method='te'")
             effective_min_pairs = max(min_pairs, _TE_MIN_PAIRS)
             bands = compute_significance_bands_transfer_entropy(
                 self.ts,
@@ -357,6 +363,8 @@ class ForecastabilityAnalyzer:
             which,
             min_pairs=min_pairs,
             n_jobs=n_jobs,
+            alpha=SIGNIFICANCE_ALPHA,
+            correction=self.significance_correction,
         )
         if which == "raw":
             self._state = dataclasses.replace(self._state, raw_bands=bands)
@@ -376,6 +384,7 @@ class ForecastabilityAnalyzer:
         *,
         method: str = "mi",
         compute_surrogates: bool = False,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Run end-to-end forecastability analysis.
 
@@ -391,6 +400,8 @@ class ForecastabilityAnalyzer:
             method: Scorer name from the registry.
             compute_surrogates: When ``True``, compute phase-surrogate significance
                 bands (slow — 99 surrogate evaluations).  Default ``False``.
+            n_jobs: Surrogate workers.  ``-1`` = all CPUs, ``1`` = serial; the
+                result is identical either way.
 
         Returns:
             :class:`AnalyzeResult` with raw and partial curves, significant lags
@@ -402,17 +413,23 @@ class ForecastabilityAnalyzer:
 
         if method == "mi":
             return self._analyze_legacy(
-                ts, max_lag, partial_lag, compute_surrogates=compute_surrogates
+                ts, max_lag, partial_lag, compute_surrogates=compute_surrogates, n_jobs=n_jobs
             )
         if method == "te":
             return self._analyze_transfer_entropy(
                 ts,
                 max_lag,
                 compute_surrogates=compute_surrogates,
+                n_jobs=n_jobs,
             )
 
         return self._analyze_generic(
-            ts, max_lag, partial_lag, method=method, compute_surrogates=compute_surrogates
+            ts,
+            max_lag,
+            partial_lag,
+            method=method,
+            compute_surrogates=compute_surrogates,
+            n_jobs=n_jobs,
         )
 
     # ------------------------------------------------------------------
@@ -469,7 +486,13 @@ class ForecastabilityAnalyzer:
         raise ValueError("max_lag is required when the selected metric has not been computed yet.")
 
     def _analyze_legacy(
-        self, ts: np.ndarray, max_lag: int, partial_lag: int, *, compute_surrogates: bool
+        self,
+        ts: np.ndarray,
+        max_lag: int,
+        partial_lag: int,
+        *,
+        compute_surrogates: bool,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Legacy AMI+pAMI analysis pipeline."""
         self.compute_ami(ts, max_lag=max_lag)
@@ -479,8 +502,8 @@ class ForecastabilityAnalyzer:
         assert self._state.pami is not None  # noqa: S101
 
         if compute_surrogates:
-            self.compute_significance("ami", max_lag=max_lag)
-            self.compute_significance("pami", max_lag=partial_lag)
+            self.compute_significance("ami", max_lag=max_lag, n_jobs=n_jobs)
+            self.compute_significance("pami", max_lag=partial_lag, n_jobs=n_jobs)
             assert self._state.ami_bands is not None  # noqa: S101
             assert self._state.pami_bands is not None  # noqa: S101
             sig_raw = np.where(self._state.ami > self._state.ami_bands[1])[0] + 1
@@ -507,6 +530,7 @@ class ForecastabilityAnalyzer:
         *,
         method: str,
         compute_surrogates: bool,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Generic analysis pipeline using the scorer registry."""
         info = self._registry.get(method)
@@ -517,8 +541,8 @@ class ForecastabilityAnalyzer:
         assert self._state.partial is not None  # noqa: S101
 
         if compute_surrogates:
-            self.compute_significance_generic("raw", max_lag, method=method)
-            self.compute_significance_generic("partial", partial_lag, method=method)
+            self.compute_significance_generic("raw", max_lag, method=method, n_jobs=n_jobs)
+            self.compute_significance_generic("partial", partial_lag, method=method, n_jobs=n_jobs)
             assert self._state.raw_bands is not None  # noqa: S101
             assert self._state.partial_bands is not None  # noqa: S101
             sig_raw = np.where(self._state.raw > self._state.raw_bands[1])[0] + 1
@@ -543,6 +567,7 @@ class ForecastabilityAnalyzer:
         max_lag: int,
         *,
         compute_surrogates: bool,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Analyze TE using a dedicated raw-only path.
 
@@ -559,6 +584,7 @@ class ForecastabilityAnalyzer:
                 max_lag,
                 method="te",
                 min_pairs=_TE_MIN_PAIRS,
+                n_jobs=n_jobs,
             )
             assert self._state.raw_bands is not None  # noqa: S101
             sig_raw = np.where(raw > self._state.raw_bands[1])[0] + 1
@@ -601,8 +627,14 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
         random_state: int = 42,
         *,
         method: str = "mi",
+        significance_correction: SignificanceCorrection = "none",
     ) -> None:
-        super().__init__(n_surrogates=n_surrogates, random_state=random_state, method=method)
+        super().__init__(
+            n_surrogates=n_surrogates,
+            random_state=random_state,
+            method=method,
+            significance_correction=significance_correction,
+        )
 
     # ------------------------------------------------------------------
     # State proxy property for exog
@@ -765,7 +797,8 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute surrogate significance bands for auto or cross dependence.
 
-        Uses :class:`~concurrent.futures.ThreadPoolExecutor` for parallelism.
+        Nonlinear scorers run in worker processes; cheap or unpicklable scorers
+        use threads.
         """
         if self.ts is None:
             raise ValueError("No series cached. Call compute_raw/compute_partial first.")
@@ -781,6 +814,8 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
 
         if method == "te":
             self._registry.get(method)
+            if self.significance_correction != "none":
+                raise ValueError("significance_correction is not supported for method='te'")
             effective_min_pairs = max(min_pairs, _TE_MIN_PAIRS)
             bands = compute_significance_bands_transfer_entropy(
                 self.ts,
@@ -805,6 +840,8 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
             exog=self.exog,
             min_pairs=min_pairs,
             n_jobs=n_jobs,
+            alpha=SIGNIFICANCE_ALPHA,
+            correction=self.significance_correction,
         )
         if which == "raw":
             self._state = dataclasses.replace(self._state, raw_bands=bands)
@@ -821,6 +858,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
         method: str = "mi",
         exog: np.ndarray | None = None,
         compute_surrogates: bool = False,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Run end-to-end analysis in auto or cross mode.
 
@@ -835,6 +873,8 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
             exog: Optional exogenous series (CCF-style cross mode).
             compute_surrogates: Compute phase-surrogate significance bands.
                 Default ``False``.
+            n_jobs: Surrogate workers.  ``-1`` = all CPUs, ``1`` = serial; the
+                result is identical either way.
 
         Returns:
             :class:`AnalyzeResult` with raw and partial curves, significant lags
@@ -847,7 +887,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
 
         if method == "mi" and exog is None:
             return self._analyze_legacy(
-                ts, max_lag, partial_lag, compute_surrogates=compute_surrogates
+                ts, max_lag, partial_lag, compute_surrogates=compute_surrogates, n_jobs=n_jobs
             )
         if method == "te":
             return self._analyze_transfer_entropy_exog(
@@ -855,6 +895,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
                 max_lag,
                 exog=exog,
                 compute_surrogates=compute_surrogates,
+                n_jobs=n_jobs,
             )
 
         return self._analyze_generic_exog(
@@ -864,6 +905,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
             method=method,
             exog=exog,
             compute_surrogates=compute_surrogates,
+            n_jobs=n_jobs,
         )
 
     def plot(self, *, method: str | None = None, show: bool = True) -> Any:
@@ -905,6 +947,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
         method: str,
         exog: np.ndarray | None,
         compute_surrogates: bool,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Generic analysis pipeline with optional exogenous series."""
         info = self._registry.get(method)
@@ -915,8 +958,12 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
         assert self._state.partial is not None  # noqa: S101
 
         if compute_surrogates:
-            self.compute_significance_generic("raw", max_lag, method=method, exog=exog)
-            self.compute_significance_generic("partial", partial_lag, method=method, exog=exog)
+            self.compute_significance_generic(
+                "raw", max_lag, method=method, n_jobs=n_jobs, exog=exog
+            )
+            self.compute_significance_generic(
+                "partial", partial_lag, method=method, n_jobs=n_jobs, exog=exog
+            )
             assert self._state.raw_bands is not None  # noqa: S101
             assert self._state.partial_bands is not None  # noqa: S101
             sig_raw = np.where(self._state.raw > self._state.raw_bands[1])[0] + 1
@@ -942,6 +989,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
         *,
         exog: np.ndarray | None,
         compute_surrogates: bool,
+        n_jobs: int = -1,
     ) -> AnalyzeResult:
         """Analyze TE in auto/cross mode using the dedicated raw-only path."""
         raw = self.compute_raw(
@@ -961,6 +1009,7 @@ class ForecastabilityAnalyzerExog(ForecastabilityAnalyzer):
                 method="te",
                 min_pairs=_TE_MIN_PAIRS,
                 exog=exog,
+                n_jobs=n_jobs,
             )
             assert self._state.raw_bands is not None  # noqa: S101
             sig_raw = np.where(raw > self._state.raw_bands[1])[0] + 1

@@ -15,7 +15,6 @@ Reference:
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import norm, rankdata
 
 from forecastability.utils.validation import validate_time_series
 
@@ -36,6 +35,8 @@ def _rank_normalise(x: np.ndarray) -> np.ndarray:
     Returns:
         Gaussianized array of the same shape as *x*.
     """
+    from scipy.stats import norm, rankdata
+
     n = x.size
     u = rankdata(x) / (n + 1)
     return norm.ppf(u)

@@ -7,7 +7,6 @@ from collections.abc import Callable
 from typing import Literal
 
 import numpy as np
-from scipy.stats import binomtest
 
 from forecastability.use_cases.run_exogenous_rolling_origin_evaluation import (
     run_exogenous_rolling_origin_evaluation,
@@ -228,6 +227,8 @@ def _compute_bh_significant(
 
     Returns dict mapping driver_name -> bh_significant.
     """
+    from scipy.stats import binomtest
+
     if not driver_summaries_prelim:
         return {}
 

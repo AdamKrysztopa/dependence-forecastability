@@ -24,6 +24,7 @@ from forecastability.use_cases.run_covariant_analysis import run_covariant_analy
 from forecastability.use_cases.run_forecastability_fingerprint import (
     run_forecastability_fingerprint,
 )
+from forecastability.use_cases.run_input_screen import run_input_screen
 from forecastability.use_cases.run_lagged_exogenous_triage import (
     run_lagged_exogenous_triage,
 )
@@ -82,6 +83,7 @@ _run_extended_forecastability_analysis_public = run_extended_forecastability_ana
 
 __all__ = [
     "build_forecast_prep_contract",
+    "run_input_screen",
     "run_triage",
     "run_batch_triage",
     "run_batch_triage_with_details",

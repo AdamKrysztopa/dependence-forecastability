@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ForecastabilityProfile(BaseModel):
@@ -24,6 +24,9 @@ class ForecastabilityProfile(BaseModel):
         model_now: Immediate modeling-decision recommendation.
         review_horizons: Informative horizons that warrant modeling review.
         avoid_horizons: Non-informative horizons to exclude from models.
+        significant_horizons: Horizons whose AMI exceeds its own surrogate bar;
+            ``None`` when surrogates were not computed. A subset of
+            ``informative_horizons``, which applies one threshold to all lags.
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -38,3 +41,10 @@ class ForecastabilityProfile(BaseModel):
     model_now: str
     review_horizons: list[int]
     avoid_horizons: list[int]
+    significant_horizons: list[int] | None = Field(
+        default=None,
+        description=(
+            "Horizons whose AMI exceeds its own surrogate bar; None when surrogates were not "
+            "computed."
+        ),
+    )

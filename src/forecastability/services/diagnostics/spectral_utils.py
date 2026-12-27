@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import welch
 
 
 def compute_normalised_psd(
@@ -36,6 +35,8 @@ def compute_normalised_psd(
     Raises:
         ValueError: When ``series`` has fewer than 8 samples or is not 1-D.
     """
+    from scipy.signal import welch
+
     if series.ndim != 1 or len(series) < 8:
         raise ValueError(f"series must be 1-D with at least 8 samples; got shape {series.shape}")
     n = len(series)

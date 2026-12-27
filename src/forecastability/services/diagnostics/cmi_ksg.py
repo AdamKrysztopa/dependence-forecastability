@@ -89,9 +89,7 @@ def compute_conditional_mutual_information_ksg(
     n_yz = (
         tree_yz.query_ball_point(yz, eps, p=np.inf, return_length=True, workers=1).astype(float) - 1
     )
-    n_z = (
-        tree_z.query_ball_point(z, eps, p=np.inf, return_length=True, workers=1).astype(float) - 1
-    )
+    n_z = tree_z.query_ball_point(z, eps, p=np.inf, return_length=True, workers=1).astype(float) - 1
 
     # Exclude points where any marginal count is 0; psi(0) is undefined and
     # clamping independently to 1 injects positive CMI bias near independence.

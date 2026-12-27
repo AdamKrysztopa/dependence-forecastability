@@ -143,3 +143,21 @@ def test_result_json_round_trip_and_metadata_sanity() -> None:
     assert restored.metadata["max_lag"] == 3
     assert restored.link_matrix is not None
     assert len(restored.link_matrix) == len(var_names)
+
+
+@pytest.mark.parametrize("method", ["pcmci", "pcmci_ami"])
+def test_adapter_restores_global_rng_state(method: str) -> None:
+    pytest.importorskip("tigramite")
+    from forecastability.services.pcmci_ami_service import build_pcmci_ami_hybrid
+    from forecastability.services.pcmci_plus_service import build_pcmci_plus
+
+    port = (
+        build_pcmci_plus(ci_test="parcorr")
+        if method == "pcmci"
+        else build_pcmci_ami_hybrid(ci_test="parcorr", ami_threshold=0.05)
+    )
+    data = np.random.default_rng(0).normal(size=(200, 2))
+    before = np.random.get_state(legacy=True)  # noqa: NPY002
+    port.discover(data, ["a", "b"], max_lag=1)
+    after = np.random.get_state(legacy=True)  # noqa: NPY002
+    assert all(np.array_equal(old, new) for old, new in zip(before, after, strict=True))

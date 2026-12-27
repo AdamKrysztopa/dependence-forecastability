@@ -24,7 +24,7 @@ from __future__ import annotations
 import threading
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 try:
     from fastapi import FastAPI, HTTPException
@@ -58,6 +58,9 @@ class TriageHTTPRequest(BaseModel):
         max_lag: Maximum lag to evaluate.
         n_surrogates: Number of surrogates for significance estimation.
         random_state: Seed for deterministic execution.
+
+    Series length, ``max_lag``, and ``n_surrogates`` are capped by the ``http_max_*``
+    fields of :class:`~forecastability.adapters.settings.InfraSettings`.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -84,6 +87,20 @@ class TriageHTTPRequest(BaseModel):
         if v < 99:
             raise ValueError("n_surrogates must be >= 99 for reliable surrogate significance")
         return v
+
+    @model_validator(mode="after")
+    def _within_limits(self) -> TriageHTTPRequest:
+        limits = InfraSettings()
+        sizes = (
+            ("series length", len(self.series), limits.http_max_series_length),
+            ("exog length", len(self.exog or ()), limits.http_max_series_length),
+            ("max_lag", self.max_lag, limits.http_max_lag),
+            ("n_surrogates", self.n_surrogates, limits.http_max_surrogates),
+        )
+        for name, value, limit in sizes:
+            if value > limit:
+                raise ValueError(f"{name} {value} exceeds the server limit of {limit}")
+        return self
 
 
 class ScorerSummary(BaseModel):
@@ -316,17 +333,28 @@ else:
         from forecastability.adapters.event_emitter import StreamingEventEmitter
 
         try:
-            request = TriageRequest(
-                series=np.asarray(parsed, dtype=np.float64),
-                goal=goal_enum,
+            body = TriageHTTPRequest(
+                series=parsed,
+                goal=goal,
                 max_lag=max_lag,
                 n_surrogates=n_surrogates,
                 random_state=random_state,
             )
+            request = TriageRequest(
+                series=np.asarray(body.series, dtype=np.float64),
+                goal=goal_enum,
+                max_lag=body.max_lag,
+                n_surrogates=body.n_surrogates,
+                random_state=body.random_state,
+            )
         except (ValueError, ValidationError) as exc:
+            detail = (
+                "; ".join(error["msg"] for error in exc.errors())
+                if isinstance(exc, ValidationError)
+                else str(exc)
+            )
             raise HTTPException(
-                status_code=422,
-                detail=f"Invalid triage parameters: {exc}",
+                status_code=422, detail=f"Invalid triage parameters: {detail}"
             ) from exc
 
         emitter = StreamingEventEmitter()
