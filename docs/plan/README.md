@@ -22,6 +22,7 @@ Baseline framing, invariants, and mathematical definitions still live in the mai
 | **[v0_4_3_lag_aware_catt_mod_mrmr_plan_template_aligned.md](implemented/v0_4_3_lag_aware_catt_mod_mrmr_plan_template_aligned.md)** | **v0.4.3 — Lag-Aware ModMRMR sparse covariate-lag selection with Catt-style scoring and release-surface hardening** | **Shipped (v0.4.3)** |
 | **[v0_5_0_review_hardening_ultimate_plan.md](implemented/v0_5_0_review_hardening_ultimate_plan.md)** | **v0.5.0 — review-driven hardening: math honesty, architecture realignment, efficiency reset** | **Shipped (v0.5.0, current released version)** |
 | **[v0_5_1_finish_hex_migration_plan.md](implemented/v0_5_1_finish_hex_migration_plan.md)** | **v0.5.1 (patch) — finish the hexagonal migration: Strangler-Fig cycle removal (HEX-*), first-party boundary test + cycle detection, `utils/` leaf split. Structure-only; additive deprecations, public surface byte-stable.** | **Shipped (v0.5.1; landed on `main`; layer graph acyclic, boundary test enforced)** |
+| **[v0_6_0_demand_ready_triage_ultimate_plan.md](v0_6_0_demand_ready_triage_ultimate_plan.md)** | **v0.6.0 — demand-ready triage: one-call driver screen, availability-aware lags, demand-pattern diagnostic, explicit significance contract, Python 3.13 and 3.14** | **Draft** |
 | [aux_documents/developer_instruction_repo_scope.md](../plan/aux_documents/developer_instruction_repo_scope.md) | Reviewer scope directive (driver document for v0.3.4 revision, v0.3.5 revision, v0.4.0) | Reference |
 
 ## Completed — triage extension epic
