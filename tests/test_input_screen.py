@@ -27,6 +27,7 @@ from forecastability.adapters.rendering.input_screen import (
     build_input_screen_figure,
 )
 from forecastability.domain.results.input_screen import ScreenCaution, ScreenReason
+from forecastability.services.tie_break_service import break_ties
 from forecastability.use_cases import run_input_screen as _public_use_case
 from forecastability.utils.synthetic import DemandPanelTruth
 
@@ -255,6 +256,85 @@ def test_intermittent_target_is_flagged_and_capped() -> None:
     assert "intermittent demand" in result.to_markdown()
 
 
+@pytest.mark.parametrize("seed", [3, 13, 15])
+def test_unrelated_flag_is_excluded_for_count_target(seed: int) -> None:
+    """Version 0.6.0 cleared the flag for these seeds because the target has ties."""
+    rng = np.random.default_rng(seed)
+    target = rng.poisson(2, 300).astype(float)
+    flag = (rng.random(300) < 0.15).astype(float)
+    result = run_input_screen(
+        target,
+        {"flag": flag},
+        horizon=1,
+        availability={"flag": DriverAvailability(role="known_future")},
+        max_lag=5,
+    )
+    assert result.rows[0].verdict == "exclude"
+    assert result.tie_break is not None
+
+
+def test_evidence_and_significance_use_the_same_prepared_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rng = np.random.default_rng(4)
+    target = rng.poisson(2, 100).astype(float)
+    driver = rng.poisson(2, 100).astype(float)
+    raw_driver = driver.copy()
+    module = inspect.getmodule(_public_use_case)
+    assert module is not None
+    analyse, detect = module.run_covariant_analysis, module.detect_driver_signal
+    targets: dict[str, np.ndarray] = {}
+    drivers: dict[str, np.ndarray] = {}
+
+    def spy_analyse(
+        target: np.ndarray, drivers_in: dict[str, np.ndarray], **settings: object
+    ) -> object:
+        targets["evidence"], drivers["evidence"] = target.copy(), drivers_in["x"].copy()
+        return analyse(target, drivers_in, **settings)
+
+    def spy_detect(target: np.ndarray, driver_in: np.ndarray, **settings: object) -> object:
+        targets["significance"], drivers["significance"] = target.copy(), driver_in.copy()
+        return detect(target, driver_in, **settings)
+
+    monkeypatch.setattr(module, "run_covariant_analysis", spy_analyse)
+    monkeypatch.setattr(module, "detect_driver_signal", spy_detect)
+    run_input_screen(
+        target,
+        {"x": driver},
+        horizon=1,
+        availability={"x": DriverAvailability()},
+        max_lag=2,
+        random_state=9,
+    )
+    prepared, _ = break_ties(target, random_state=9)
+    assert not np.array_equal(prepared, target)
+    assert set(targets) == {"evidence", "significance"}
+    for step in targets:
+        np.testing.assert_array_equal(targets[step], prepared)
+        np.testing.assert_array_equal(drivers[step], raw_driver)
+
+
+def test_tied_target_is_deterministic_across_workers() -> None:
+    rng = np.random.default_rng(2)
+    target = rng.poisson(2, 150).astype(float)
+    drivers = {"a": _ar1(rng, 150, 0.6), "b": rng.poisson(2, 150).astype(float)}
+
+    def screen(n_jobs: int) -> InputScreenResult:
+        return run_input_screen(
+            target,
+            drivers,
+            horizon=2,
+            availability=dict.fromkeys(drivers, DriverAvailability()),
+            max_lag=5,
+            n_jobs=n_jobs,
+        )
+
+    serial = screen(1)
+    assert serial.tie_break is not None
+    assert screen(1) == serial
+    assert screen(2) == serial
+
+
 @pytest.mark.slow
 def test_family_wise_error_on_unrelated_drivers() -> None:
     """At a true rate of 0.05, more than 6 of 40 has a probability of 0.3%."""
@@ -311,6 +391,7 @@ def test_screen_composes_use_cases_and_pure_services_only() -> None:
         "forecastability.services.demand_pattern_service",
         "forecastability.services.driver_signal_service",
         "forecastability.services.screen_verdict_service",
+        "forecastability.services.tie_break_service",
         "forecastability.use_cases.run_covariant_analysis",
     }
 
@@ -335,6 +416,20 @@ def test_figure_has_one_panel_per_driver(result: InputScreenResult) -> None:
 
 def test_result_round_trips_through_json(result: InputScreenResult) -> None:
     assert InputScreenResult.model_validate_json(result.model_dump_json()) == result
+
+
+def test_provenance_fields_default_to_none(result: InputScreenResult) -> None:
+    assert "tie_break" not in EXPECTED.read_text(encoding="utf-8")
+    assert result.tie_break is None
+    rng = np.random.default_rng(0)
+    fresh = run_input_screen(
+        rng.normal(size=100),
+        {"x": rng.normal(size=100)},
+        horizon=1,
+        availability={"x": DriverAvailability()},
+        max_lag=2,
+    )
+    assert fresh.tie_break is None
 
 
 def test_contract_exports_cleared_drivers_at_legal_lags(

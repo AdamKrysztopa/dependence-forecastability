@@ -27,6 +27,7 @@ from forecastability.services.screen_verdict_service import (
     check_history,
     decide_verdict,
 )
+from forecastability.services.tie_break_service import break_ties
 from forecastability.use_cases.run_covariant_analysis import run_covariant_analysis
 
 # cross-pAMI returns 0 below 50 aligned pairs, which would read as "redundant".
@@ -60,6 +61,12 @@ def run_input_screen(
     The test assumes stationary series: remove trends first, or two unrelated
     trending series look related. In a rolling-origin evaluation, pass the training
     window only.
+
+    If any target value repeats, as in counts or rounded data, the tests use a
+    target with seeded noise of up to half the smallest gap between its values (at
+    least 0.001 standard deviations), so usually plus or minus 0.5 for whole numbers;
+    ``tie_break`` on the result records it. Drivers and the demand pattern always use
+    the values as given.
 
     Args:
         target: One-dimensional target series.
@@ -111,11 +118,13 @@ def run_input_screen(
             f"target needs at least {needed} values for max_lag={max_lag}, got {np.size(target)}"
         )
     validated_target = validate_time_series(target, min_length=needed)
+    # Classified before any preparation: jittered zeros would no longer count as zero demand.
     demand_pattern = classify_demand_pattern(validated_target)
+    prepared_target, tie_break = break_ties(validated_target, random_state=random_state)
 
     rows = tuple(
         _screen_driver(
-            validated_target,
+            prepared_target,
             name,
             series,
             availability=availability[name],
@@ -133,7 +142,7 @@ def run_input_screen(
     return InputScreenResult(
         horizon=horizon,
         max_lag=max_lag,
-        n_observations=int(validated_target.size),
+        n_observations=int(prepared_target.size),
         rows=rows,
         demand_pattern=demand_pattern,
         significance=SignificanceProvenance.for_run(
@@ -146,6 +155,7 @@ def run_input_screen(
         retention_hold=RETENTION_HOLD,
         retention_floor=RETENTION_FLOOR,
         random_state=random_state,
+        tie_break=tie_break,
     )
 
 

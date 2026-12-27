@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from forecastability.domain.models.demand_pattern import DemandPatternReport
+from forecastability.domain.results.series_preparation import TieBreakProvenance
 from forecastability.domain.results.significance_correction import SignificanceProvenance
 from forecastability.domain.value_objects.availability import DriverAvailability
 
@@ -155,6 +156,10 @@ class InputScreenResult(BaseModel):
         ge=0.0, lt=1.0, description="Retention below which it is redundant. Uncalibrated heuristic."
     )
     random_state: int = Field(description="Seed of the run.")
+    tie_break: TieBreakProvenance | None = Field(
+        default=None,
+        description="How repeated target values were separated; None if no value repeats.",
+    )
 
     def drivers(self, *verdicts: ScreenVerdict) -> tuple[str, ...]:
         """Return the drivers with any of *verdicts*, in input order."""
