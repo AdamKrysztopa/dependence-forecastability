@@ -127,8 +127,7 @@ def _plot_calibration_precision(rows: list[_ThresholdRow], output_path: Path) ->
     ax.set_ylim(0.0, 1.10)
     ax.set_yticks(np.linspace(0.0, 1.0, 11))
     ax.set_title(
-        "v0.5.0 routing-confidence precision audit\n"
-        "10 archetypes × 100 noise replicates (N=400)",
+        "v0.5.0 routing-confidence precision audit\n10 archetypes × 100 noise replicates (N=400)",
         fontsize=12,
     )
     ax.grid(axis="y", linestyle=":", alpha=0.6, zorder=1)

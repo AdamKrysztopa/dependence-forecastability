@@ -249,8 +249,8 @@ def test_knn_cmi_linear_vectorised_matches_naive() -> None:
             seed=123,
             shuffle_scheme="iid",
         )
-        observed = test.get_dependence_measure(array, xyz)  # type: ignore[attr-defined]
-        p_value = test.get_shuffle_significance(array, xyz, observed)  # type: ignore[attr-defined]
+        observed = test.get_dependence_measure(array, xyz)
+        p_value = test.get_shuffle_significance(array, xyz, observed)
         return float(p_value)
 
     p_first = _run_once()
@@ -293,9 +293,9 @@ def test_build_knn_cmi_test_rejects_unknown_shuffle_scheme() -> None:
     from forecastability.diagnostics.knn_cmi_ci_test import build_knn_cmi_test
 
     with pytest.raises(ValueError, match="shuffle_scheme"):
-        build_knn_cmi_test(shuffle_scheme="Block")  # type: ignore[arg-type]
+        build_knn_cmi_test(shuffle_scheme="Block")
     with pytest.raises(ValueError, match="shuffle_scheme"):
-        build_knn_cmi_test(shuffle_scheme="iid ")  # type: ignore[arg-type]
+        build_knn_cmi_test(shuffle_scheme="iid ")
 
 
 def test_pcmci_ami_adapter_rejects_unknown_shuffle_scheme() -> None:
@@ -371,10 +371,10 @@ def test_knn_cmi_shuffle_null_is_bit_identical_under_fixed_seed(scheme: str) -> 
             n_permutations=199,
             residual_backend="linear_residual",
             seed=42,
-            shuffle_scheme=scheme,  # type: ignore[arg-type]
+            shuffle_scheme=scheme,
         )
-        observed = test.get_dependence_measure(array, xyz)  # type: ignore[attr-defined]
-        p_value, null = test.get_shuffle_significance(  # type: ignore[attr-defined]
+        observed = test.get_dependence_measure(array, xyz)
+        p_value, null = test.get_shuffle_significance(
             array, xyz, observed, return_null_dist=True
         )
         return float(p_value), np.asarray(null)
@@ -430,10 +430,10 @@ def test_knn_cmi_shuffle_null_matches_pre_refactor_baseline() -> None:
             n_permutations=199,
             residual_backend="linear_residual",
             seed=42,
-            shuffle_scheme=scheme,  # type: ignore[arg-type]
+            shuffle_scheme=scheme,
         )
-        observed = test.get_dependence_measure(array, xyz)  # type: ignore[attr-defined]
-        p_value, null = test.get_shuffle_significance(  # type: ignore[attr-defined]
+        observed = test.get_dependence_measure(array, xyz)
+        p_value, null = test.get_shuffle_significance(
             array, xyz, observed, return_null_dist=True
         )
         null_arr = np.asarray(null)

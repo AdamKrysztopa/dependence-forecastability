@@ -42,7 +42,7 @@ def _scorer_spec(
     return PairwiseScorerSpec(
         name=name,
         backend="scipy",
-        normalization=normalization,  # type: ignore[arg-type]
+        normalization=normalization,
         significance_method="none",
     )
 

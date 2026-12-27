@@ -32,8 +32,8 @@ def _minimal_scorer_spec(
     return PairwiseScorerSpec(
         name=name,
         backend=backend,
-        normalization=normalization,  # type: ignore[arg-type]
-        significance_method=significance,  # type: ignore[arg-type]
+        normalization=normalization,
+        significance_method=significance,
     )
 
 
@@ -79,7 +79,7 @@ def _minimal_selected(
         lag=4,
         is_known_future=is_known_future,
         known_future_provenance=known_future_provenance,
-        legality_reason=legality_reason,  # type: ignore[arg-type]
+        legality_reason=legality_reason,
         feature_name="x_x1_lag4",
         relevance=0.7,
         max_redundancy=0.1,
@@ -215,7 +215,7 @@ class TestScorerDiagnostics:
             raw_value=0.5,
             normalized_value=0.5,
             n_pairs=20,
-            normalization=strategy,  # type: ignore[arg-type]
+            normalization=strategy,
             significance_method="none",
         )
         assert diag.normalization == strategy
@@ -227,7 +227,7 @@ class TestScorerDiagnostics:
             normalized_value=0.5,
             n_pairs=20,
             normalization="none",
-            significance_method=method,  # type: ignore[arg-type]
+            significance_method=method,
         )
         assert diag.significance_method == method
 
@@ -451,7 +451,7 @@ class TestForecastSafeLagCandidate:
             covariate_name="kf",
             lag=0,
             is_known_future=True,
-            known_future_provenance=provenance,  # type: ignore[arg-type]
+            known_future_provenance=provenance,
             is_legal=True,
             legality_reason="legal_known_future",
             feature_name="x_kf_lag0",
@@ -637,7 +637,7 @@ class TestRejectedLagAwareFeature:
             max_redundancy=0.0,
             target_history_redundancy=0.0,
             final_score=0.1,
-            rejection_reason=reason,  # type: ignore[arg-type]
+            rejection_reason=reason,
         )
         assert r.rejection_reason == reason
 
