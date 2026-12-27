@@ -21,6 +21,21 @@ result = run_triage(
 print("SIGNIFICANT", len(result.analyze_result.sig_raw_lags))
 """
 
+_SCREEN_SCRIPT = """
+import multiprocessing
+multiprocessing.set_start_method({start_method!r}, force=True)
+from forecastability import DriverAvailability, generate_ar1, run_input_screen
+result = run_input_screen(
+    generate_ar1(n_samples=120, random_state=0),
+    {{"driver": generate_ar1(n_samples=120, random_state=1)}},
+    horizon=2,
+    availability={{"driver": DriverAvailability(role="past_only")}},
+    max_lag=4,
+    n_jobs=2,
+)
+print("VERDICT", result.rows[0].verdict)
+"""
+
 
 def _run_script(tmp_path: Path, source: str) -> subprocess.CompletedProcess[str]:
     script = tmp_path / "plain_script.py"
@@ -31,10 +46,14 @@ def _run_script(tmp_path: Path, source: str) -> subprocess.CompletedProcess[str]
 
 
 @pytest.mark.parametrize("start_method", ["spawn", "forkserver"])
-def test_unguarded_run_triage_script(tmp_path: Path, start_method: str) -> None:
-    completed = _run_script(tmp_path, _TRIAGE_SCRIPT.format(start_method=start_method))
+@pytest.mark.parametrize(
+    ("script", "marker"), [(_TRIAGE_SCRIPT, "SIGNIFICANT"), (_SCREEN_SCRIPT, "VERDICT")]
+)
+def test_unguarded_script(tmp_path: Path, script: str, marker: str, start_method: str) -> None:
+    completed = _run_script(tmp_path, script.format(start_method=start_method))
     assert completed.returncode == 0, completed.stderr
-    assert completed.stdout.count("SIGNIFICANT") == 1
+    # Workers that re-imported the script would print the marker again.
+    assert completed.stdout.count(marker) == 1
 
 
 def test_run_triage_is_bit_identical_across_n_jobs() -> None:

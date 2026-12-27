@@ -27,6 +27,10 @@ from forecastability.diagnostics.predictive_information_gain import (
 # ---------------------------------------------------------------------------
 # Domain value objects — result / contract types
 # ---------------------------------------------------------------------------
+from forecastability.domain.models.demand_pattern import DemandPatternReport
+from forecastability.domain.results.input_screen import DriverScreenRow, InputScreenResult
+from forecastability.domain.results.significance_correction import SignificanceProvenance
+from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.domain.value_objects.types import (
     AmiInformationGeometry,
     ForecastabilityFingerprint,
@@ -52,6 +56,7 @@ from forecastability.services.ami_information_geometry_service import (
     AmiInformationGeometryConfig,
     compute_ami_information_geometry,
 )
+from forecastability.services.demand_pattern_service import classify_demand_pattern
 from forecastability.services.significance_service import (
     compute_significance_bands_generic,
 )
@@ -74,6 +79,7 @@ from forecastability.triage.models import (
 from forecastability.use_cases import (
     build_forecast_prep_contract,
     run_covariant_analysis,
+    run_input_screen,
     run_lagged_exogenous_triage,
     run_triage,
 )
@@ -88,6 +94,7 @@ from forecastability.utils.datasets import (
     generate_ar1,
     generate_white_noise,
 )
+from forecastability.utils.synthetic import generate_demand_driver_panel
 from forecastability.utils.validation import validate_time_series
 
 # ---------------------------------------------------------------------------
@@ -98,6 +105,7 @@ __all__: list[str] = [
     "__version__",
     # triage entry points
     "run_triage",
+    "run_input_screen",
     "run_batch_forecastability_workbench",
     "build_forecast_prep_contract",
     "run_covariant_analysis",
@@ -108,6 +116,11 @@ __all__: list[str] = [
     "ReadinessReport",
     # domain value objects
     "AmiInformationGeometry",
+    "DemandPatternReport",
+    "DriverAvailability",
+    "DriverScreenRow",
+    "InputScreenResult",
+    "SignificanceProvenance",
     "ForecastabilityFingerprint",
     "ForecastPrepContract",
     "GcmiResult",
@@ -125,8 +138,10 @@ __all__: list[str] = [
     "AmiInformationGeometryConfig",
     "compute_ami_information_geometry",
     "compute_significance_bands_generic",
+    "classify_demand_pattern",
     # utilities
     "generate_ar1",
+    "generate_demand_driver_panel",
     "generate_white_noise",
     "validate_time_series",
 ]

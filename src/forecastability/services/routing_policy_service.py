@@ -6,6 +6,7 @@ import math
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from forecastability.domain.models.demand_pattern import DemandPatternReport
 from forecastability.services.fingerprint_service import FingerprintThresholdConfig
 from forecastability.utils.types import (
     ForecastabilityFingerprint,
@@ -230,6 +231,7 @@ def _build_caution_flags(
     fingerprint_config: FingerprintThresholdConfig,
     threshold_margin_penalty: int,
     signal_conflict_penalty: int,
+    demand_pattern: DemandPatternReport | None,
 ) -> list[str]:
     """Build the caution-flag surface from fingerprint and penalty state."""
     caution_flags: list[str] = []
@@ -262,6 +264,9 @@ def _build_caution_flags(
     if _metadata_flag(fingerprint.metadata.get("geometry_threshold_borderline")):
         caution_flags.append("geometry_threshold_borderline")
 
+    if demand_pattern is not None and demand_pattern.is_intermittent:
+        caution_flags.append("intermittent_demand")
+
     return sorted(set(caution_flags))
 
 
@@ -270,8 +275,17 @@ def route_fingerprint(
     *,
     config: RoutingPolicyConfig | None = None,
     fingerprint_config: FingerprintThresholdConfig | None = None,
+    demand_pattern: DemandPatternReport | None = None,
 ) -> RoutingRecommendation:
-    """Map a geometry-backed fingerprint to deterministic model-family guidance."""
+    """Map a geometry-backed fingerprint to deterministic model-family guidance.
+
+    Args:
+        fingerprint: Fingerprint to route.
+        config: Routing thresholds.
+        fingerprint_config: Thresholds the fingerprint was built with.
+        demand_pattern: Optional demand class of the series. Intermittent and lumpy
+            demand adds a caution; it changes neither the families nor the confidence.
+    """
     _validate_directness_ratio(fingerprint.directness_ratio)
     resolved_config = config if config is not None else RoutingPolicyConfig()
     resolved_fingerprint_config = (
@@ -314,6 +328,7 @@ def route_fingerprint(
         fingerprint_config=resolved_fingerprint_config,
         threshold_margin_penalty=threshold_margin_penalty,
         signal_conflict_penalty=signal_conflict_penalty,
+        demand_pattern=demand_pattern,
     )
 
     return RoutingRecommendation(

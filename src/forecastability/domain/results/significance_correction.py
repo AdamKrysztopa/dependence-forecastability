@@ -11,6 +11,29 @@ SignificanceCorrection = Literal["none", "romano_wolf", "bh", "by"]
 SurrogateEstimator = Literal["ksg2", "ksg1_sklearn", "gcmi"]
 
 
+class SurrogateBandConfig(BaseModel):
+    """How a use case decides significance from its surrogate curves."""
+
+    model_config = ConfigDict(frozen=True)
+
+    alpha: float = Field(default=0.05, gt=0.0, lt=1.0, description="Level of the test.")
+    correction: SignificanceCorrection = Field(
+        default="none", description="Multiplicity correction across the tested lags."
+    )
+    one_sided: bool = Field(
+        default=False,
+        description=(
+            "Place the whole of alpha in the upper tail. The default splits it, so only "
+            "alpha / 2 can flag a lag."
+        ),
+    )
+    min_lag: int | None = Field(
+        default=None,
+        ge=0,
+        description="First tested lag; smaller lags get no decision. None tests every lag.",
+    )
+
+
 class SignificanceProvenance(BaseModel):
     """How the significant lags of a run were decided."""
 

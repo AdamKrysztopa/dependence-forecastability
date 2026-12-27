@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from forecastability.domain.models.demand_pattern import classify_demand_pattern
 from forecastability.domain.models.triage import (
     AnalysisGoal,
     ReadinessReport,
@@ -12,6 +13,8 @@ from forecastability.domain.models.triage import (
     TriageRequest,
 )
 from forecastability.domain.value_objects.validation import validate_time_series
+
+DEMAND_PATTERN_CODE = "DEMAND_PATTERN"
 
 
 def assess_readiness(request: TriageRequest) -> ReadinessReport:
@@ -97,6 +100,19 @@ def assess_readiness(request: TriageRequest) -> ReadinessReport:
                 message=(
                     f"IQR-normalised std ({_std / _iqr:.4f}) < 0.10 — series has "
                     "very low dynamic range. kNN MI estimates will be unreliable."
+                ),
+            )
+        )
+
+    demand = classify_demand_pattern(request.series)
+    if demand.is_intermittent:
+        warnings.append(
+            ReadinessWarning(
+                code=DEMAND_PATTERN_CODE,
+                message=(
+                    f"The series is {demand.pattern} demand: {demand.zero_share:.0%} of periods "
+                    "are zero. kNN MI estimates and phase surrogates are unreliable with that "
+                    "many ties; read AMI and pAMI values with caution."
                 ),
             )
         )

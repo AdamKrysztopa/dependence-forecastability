@@ -38,7 +38,7 @@ from forecastability.domain.models.comparison_report import (  # noqa: F401, F40
 
 # Rendering helpers live in the reporting layer. They are resolved lazily so
 # this deprecated shim holds no static import edge into the reporting layer
-# (hexagonal boundary; v0.5.0). Remove this shim in v0.6.0.
+# (hexagonal boundary; v0.5.0). Remove this shim in v0.7.0.
 _REPORTING_EXPORTS = frozenset(
     {
         "_build_recommendation_markdown_table",

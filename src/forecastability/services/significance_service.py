@@ -100,6 +100,7 @@ def compute_significance_bands_generic(
     lag_range: tuple[int, int] | None = None,
     alpha: float = 0.05,
     correction: SignificanceCorrection = "none",
+    one_sided: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute surrogate significance bands for any scorer.
 
@@ -119,9 +120,10 @@ def compute_significance_bands_generic(
         lag_range: Optional inclusive lag bounds passed to curve computation.
             ``None`` preserves legacy ``1..max_lag`` behavior. Use
             ``(0, max_lag)`` to include a lag-0 surrogate band.
-        alpha: Two-sided level of the band; the upper tail is ``alpha / 2``.
+        alpha: Level of the band; the upper tail is ``alpha / 2``.
         correction: Multiplicity correction across the evaluated lags. Lags it
             rejects get an upper band of ``+inf``.
+        one_sided: Give the upper tail the whole of ``alpha``.
 
     Returns:
         ``(lower_band, upper_band)`` arrays aligned to the evaluated lag range.
@@ -168,6 +170,7 @@ def compute_significance_bands_generic(
         alpha=alpha,
         correction=correction,
         observed=lambda: curve((series, random_state)),
+        one_sided=one_sided,
     )
 
 

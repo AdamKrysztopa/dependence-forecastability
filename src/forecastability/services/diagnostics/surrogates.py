@@ -179,21 +179,24 @@ def bands_from_surrogates(
     alpha: float,
     correction: SignificanceCorrection,
     observed: Callable[[], np.ndarray],
+    one_sided: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Turn a surrogate matrix into ``(lower, upper)`` bands.
 
     Args:
         surrogate_matrix: Surrogate curves of shape ``(n_surrogates, n_lags)``.
-        alpha: Two-sided level; the per-lag upper tail is ``alpha / 2``.
+        alpha: Level of the band; the per-lag upper tail is ``alpha / 2``.
         correction: Multiplicity correction. Lags it rejects get ``upper = +inf``,
             so a corrected set is always a subset of the uncorrected one.
         observed: Returns the observed curve; called only when correcting.
+        one_sided: Give the upper tail the whole of ``alpha``.
 
     Returns:
         ``(lower, upper)`` arrays of length ``n_lags``.
     """
     lower = np.percentile(surrogate_matrix, 100.0 * alpha / 2.0, axis=0)
-    upper = np.percentile(surrogate_matrix, 100.0 * (1.0 - alpha / 2.0), axis=0)
+    upper_tail = alpha if one_sided else alpha / 2.0
+    upper = np.percentile(surrogate_matrix, 100.0 * (1.0 - upper_tail), axis=0)
     if correction != "none":
         from forecastability.services.significance_correction_service import (
             SignificanceCorrectionService,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ForecastabilityProfile(BaseModel):
@@ -41,4 +41,10 @@ class ForecastabilityProfile(BaseModel):
     model_now: str
     review_horizons: list[int]
     avoid_horizons: list[int]
-    significant_horizons: list[int] | None = None
+    significant_horizons: list[int] | None = Field(
+        default=None,
+        description=(
+            "Horizons whose AMI exceeds its own surrogate bar; None when surrogates were not "
+            "computed."
+        ),
+    )

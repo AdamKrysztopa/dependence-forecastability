@@ -4,7 +4,7 @@ Reproduces v0.4.3 compute_ami numerics bit-identically when estimator='ksg1_skle
 is passed to any public AMI/pAMI function.
 
 PurePythonBatchedKnnMiKernel alias is preserved here for backward compatibility
-with existing tests. It will be removed in v0.6.0.
+with existing tests. It will be removed in v0.7.0.
 """
 
 from __future__ import annotations
@@ -55,14 +55,14 @@ class Ksg1SklearnKernel:
         return result
 
 
-# Backward-compatibility alias — removed in v0.6.0
+# Backward-compatibility alias — removed in v0.7.0
 class PurePythonBatchedKnnMiKernel:
     """Deprecated. Use Ksg1SklearnKernel or KSG2CurveKernel instead."""
 
     def __init__(self) -> None:
         warnings.warn(
             "PurePythonBatchedKnnMiKernel is deprecated in v0.5.0 and will be removed "
-            "in v0.6.0. Use KSG2CurveKernel (default) or Ksg1SklearnKernel (legacy).",
+            "in v0.7.0. Use KSG2CurveKernel (default) or Ksg1SklearnKernel (legacy).",
             DeprecationWarning,
             stacklevel=2,
         )

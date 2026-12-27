@@ -2,7 +2,7 @@
 
 The triage agent has moved to
 :mod:`forecastability.adapters.agents.runtime.triage_agent`.
-This shim will be removed in v0.6.0.
+This shim will be removed in v0.7.0.
 """
 
 import warnings as _warnings

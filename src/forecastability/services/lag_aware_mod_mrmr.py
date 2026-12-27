@@ -18,6 +18,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from forecastability.domain.value_objects.availability import DriverAvailability
+
 # ---------------------------------------------------------------------------
 # Type aliases — closed Literal labels
 # ---------------------------------------------------------------------------
@@ -243,6 +245,9 @@ class LagAwareModMRMRConfig(BaseModel):
             bypass the ordinary lag-cutoff filter. Only values that are
             genuinely known at forecast creation time are valid; realized
             future observations must not be entered here.
+        availability: Optional availability per covariate. A publication delay is
+            added to the lag cutoff of that covariate. The ``known_future`` role
+            also needs a provenance entry in ``known_future_covariates``.
         target_lags: Explicit target-history lags used for the novelty penalty.
             Target-history lags must also satisfy
             ``lag >= forecast_horizon + availability_margin``. When ``None``,
@@ -288,6 +293,14 @@ class LagAwareModMRMRConfig(BaseModel):
             "Covariate name → known-future provenance. "
             "Covariates listed here bypass the ordinary lag-cutoff. "
             "Realized future observations must not be entered."
+        ),
+    )
+    availability: dict[str, DriverAvailability] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: len(value) == 0,
+        description=(
+            "Covariate name → availability. Covariate lag k is then legal when "
+            "k >= forecast_horizon + availability_margin + publication_delay."
         ),
     )
     target_lags: list[int] | None = Field(
@@ -351,6 +364,24 @@ class LagAwareModMRMRConfig(BaseModel):
         if any(lag < 1 for lag in v):
             raise ValueError("All target_lags must be >= 1")
         return v
+
+    @model_validator(mode="after")
+    def _validate_availability_consistency(self) -> LagAwareModMRMRConfig:
+        """Require both known-future declarations of a covariate to agree."""
+        for name, availability in self.availability.items():
+            declared = name in self.known_future_covariates
+            if (availability.role == "known_future") != declared:
+                raise ValueError(
+                    f"{name}: availability role {availability.role!r} disagrees with "
+                    "known_future_covariates; declare known-future covariates in both"
+                )
+        return self
+
+    def lag_cutoff(self, covariate_name: str) -> int:
+        """Return the smallest legal lag of a covariate that is not known-future."""
+        availability = self.availability.get(covariate_name)
+        delay = availability.publication_delay if availability is not None else 0
+        return self.forecast_horizon + self.availability_margin + delay
 
     @model_validator(mode="after")
     def _validate_target_history_consistency(self) -> LagAwareModMRMRConfig:

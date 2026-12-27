@@ -5,6 +5,13 @@ from __future__ import annotations
 from importlib import import_module
 from typing import Any
 
+from forecastability.domain.models.demand_pattern import (
+    DemandPatternReport,
+    classify_demand_pattern,
+)
+from forecastability.domain.results.input_screen import DriverScreenRow, InputScreenResult
+from forecastability.domain.results.significance_correction import SignificanceProvenance
+from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.triage.batch_models import (
     FAILURE_TABLE_COLUMNS,
     SUMMARY_TABLE_COLUMNS,
@@ -119,6 +126,8 @@ _LAZY_EXPORT_MAP: dict[str, tuple[str, str | None]] = {
         "forecastability.use_cases.run_batch_triage",
         None,
     ),
+    "generate_demand_driver_panel": ("forecastability.utils.synthetic", None),
+    "run_input_screen": ("forecastability.use_cases.run_input_screen", None),
     "run_triage": ("forecastability.use_cases.run_triage", None),
 }
 
@@ -136,6 +145,14 @@ def __getattr__(name: str) -> Any:
 
 
 __all__ = [
+    "DemandPatternReport",
+    "DriverAvailability",
+    "DriverScreenRow",
+    "InputScreenResult",
+    "SignificanceProvenance",
+    "classify_demand_pattern",
+    "generate_demand_driver_panel",
+    "run_input_screen",
     "AnalysisGoal",
     "BatchSeriesRequest",
     "BatchTriageRequest",

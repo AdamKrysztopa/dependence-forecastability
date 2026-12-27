@@ -2,7 +2,7 @@
 
 Routing validation summary serializer has moved to
 :mod:`forecastability.adapters.agents.payloads.routing_validation_summary_serializer`.
-This shim will be removed in v0.6.0.
+This shim will be removed in v0.7.0.
 """
 
 import warnings as _warnings

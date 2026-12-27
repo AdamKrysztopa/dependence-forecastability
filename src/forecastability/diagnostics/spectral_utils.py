@@ -1,6 +1,6 @@
 # Migration shim — canonical location is
 # forecastability.services.diagnostics.spectral_utils
-# Remove this shim in v0.6.0.
+# Remove this shim in v0.7.0.
 #
 # Names are resolved lazily through ``importlib`` so the public import path
 # keeps working without eagerly importing the services layer at module load.

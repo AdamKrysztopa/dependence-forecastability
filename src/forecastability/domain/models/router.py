@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from forecastability.domain.models.readiness import DEMAND_PATTERN_CODE
 from forecastability.domain.models.triage import (
     AnalysisGoal,
     MethodPlan,
@@ -30,6 +31,11 @@ def plan_method(request: TriageRequest, readiness: ReadinessReport) -> MethodPla
         raise ValueError("Cannot plan method for blocked request")
 
     sig_infeasible = any(w.code == _SIG_FEASIBILITY_CODE for w in readiness.warnings)
+    demand_cautions = (
+        ["Demand is intermittent or lumpy: MI estimates and surrogate bands are unreliable."]
+        if any(w.code == DEMAND_PATTERN_CODE for w in readiness.warnings)
+        else []
+    )
     is_exog = request.goal == AnalysisGoal.exogenous or request.exog is not None
 
     if is_exog:
@@ -39,6 +45,7 @@ def plan_method(request: TriageRequest, readiness: ReadinessReport) -> MethodPla
             assumptions=[
                 "Exogenous series is available and length-matched.",
                 "Cross-MI captures directional predictive information.",
+                *demand_cautions,
             ],
             rationale=(
                 "Exogenous goal or a non-None exog array was detected. "
@@ -58,6 +65,7 @@ def plan_method(request: TriageRequest, readiness: ReadinessReport) -> MethodPla
             assumptions=[
                 "Series length is insufficient for stable surrogate bands.",
                 "AMI and pAMI curves will be reported without significance thresholds.",
+                *demand_cautions,
             ],
             rationale=(
                 "Series length < 200 makes surrogate significance bands unreliable. "
@@ -71,6 +79,7 @@ def plan_method(request: TriageRequest, readiness: ReadinessReport) -> MethodPla
         assumptions=[
             "Series is long enough for stable surrogate significance estimation.",
             "Phase-randomised FFT surrogates preserve the linear autocorrelation structure.",
+            *demand_cautions,
         ],
         rationale=(
             "Standard univariate AMI / pAMI analysis with surrogate significance bands. "
