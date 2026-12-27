@@ -1,0 +1,254 @@
+"""Wording of the table screen, and the Python call it prints."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from forecastability import InputScreenResult, __version__
+from forecastability.adapters.rendering.input_screen import _REASONS, _VERDICTS
+from forecastability.adapters.rendering.table_screen import (
+    _CHECK_TEXTS,
+    check_message,
+    present_table_screen,
+    render_python_call,
+)
+from forecastability.domain.models.table_screen import TableColumn, TableScreenRequest
+from forecastability.domain.results.input_checks import InputCheckCode, InputCheckFinding
+from forecastability.domain.results.table_screen import TableScreenResult
+from forecastability.domain.value_objects.availability import DriverAvailability
+from forecastability.use_cases.run_table_screen import run_table_screen
+
+N = 120
+JARGON = re.compile(r"surrogate|\bnats?\b|mutual information|p-value", re.IGNORECASE)
+QUOTED = 'Bob\'s "promo"\\n'
+# Codes by the columns they apply to, from the table in section 2.2 of the release plan.
+BOTH = {
+    "missing_values",
+    "non_finite_values",
+    "constant_column",
+    "length_mismatch",
+    "only_a_trend",
+}
+TARGET_ONLY = {
+    "history_too_short",
+    "max_lag_reduced",
+    "retention_not_measurable",
+    "repeated_values",
+    "zero_heavy_target",
+}
+DRIVER_ONLY = {"no_lag_after_reduction"}
+
+
+@pytest.fixture(scope="module")
+def table() -> pd.DataFrame:
+    rng = np.random.default_rng(8)
+    booked = rng.normal(size=N)
+    level = np.linspace(100, 180, N)
+    table = pd.DataFrame(
+        {
+            "units sold": np.round(level + 6 * booked),
+            "booked": np.round(30 + 4 * booked, 2),
+            QUOTED: (rng.random(N) < 0.3).astype(float),
+            "price": np.round(level / 10 + rng.normal(size=N), 2),
+            "index": np.round(rng.normal(size=N), 3),
+        }
+    )
+    table.loc[[4, 9], "index"] = np.nan
+    return table
+
+
+@pytest.fixture(scope="module")
+def result(table: pd.DataFrame) -> TableScreenResult:
+    columns = tuple(
+        TableColumn(name=str(name), values=tuple(None if pd.isna(v) else v for v in table[name]))
+        for name in table.columns
+    )
+    return run_table_screen(
+        TableScreenRequest(
+            columns=columns,
+            target="units sold",
+            horizon=3,
+            availability={
+                "booked": DriverAvailability(role="known_future"),
+                QUOTED: DriverAvailability(role="delayed", publication_delay=2),
+                "price": DriverAvailability(),
+                "index": DriverAvailability(),
+            },
+            trend_removal="trailing_mean",
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def refused(result: TableScreenResult) -> TableScreenResult:
+    columns = (
+        TableColumn(name="units sold", values=(1.0,) * N),
+        TableColumn(name="booked", values=tuple(float(row) for row in range(N))),
+    )
+    return run_table_screen(
+        TableScreenRequest(
+            columns=columns,
+            target="units sold",
+            horizon=3,
+            availability={"booked": DriverAvailability()},
+        )
+    )
+
+
+def test_every_screened_row_has_verdict_and_reason(result: TableScreenResult) -> None:
+    view = present_table_screen(result)
+    assert [row.driver for row in view.rows] == ["booked", QUOTED, "price"]
+    for row in view.rows:
+        assert row.verdict_label == _VERDICTS[row.verdict]
+        assert row.reason_text == _REASONS[row.reason]
+    assert view.rows[1].availability_text == "Published late (2)"
+    (withheld,) = view.withheld
+    assert withheld.driver == "index"
+    assert withheld.messages == (
+        'Empty cells in "index": 2. The first is in row 5, not counting the header. '
+        "Fill them in to test this input.",
+    )
+    assert view.package_version == __version__
+
+
+def test_every_check_code_has_wording() -> None:
+    expected = {(code, scope) for code in BOTH for scope in ("target", "driver")}
+    expected |= {(code, "target") for code in TARGET_ONLY}
+    expected |= {(code, "driver") for code in DRIVER_ONLY}
+    assert set(_CHECK_TEXTS) == expected
+    assert {code for code, _ in _CHECK_TEXTS} == set(InputCheckCode.__args__)
+
+    for code, scope in _CHECK_TEXTS:
+        finding = InputCheckFinding(
+            code=code,
+            scope=scope,
+            column="units",
+            severity="blocking",
+            action="none",
+            count=11,
+            share=0.25,
+            first_position=12,
+            requested=44,
+            used=22,
+        )
+        text = check_message(finding).text
+        assert text
+        assert not any(mark in text for mark in ("{", "None", code))
+        assert not JARGON.search(text)
+
+
+def test_real_findings_fill_their_templates(
+    result: TableScreenResult, refused: TableScreenResult
+) -> None:
+    for screen in (result, refused):
+        messages = present_table_screen(screen).check_messages
+        assert len(messages) == len(screen.checks.findings) > 0
+        assert not any(mark in message.text for message in messages for mark in ("{", "None"))
+    codes = {finding.code for finding in result.checks.findings}
+    assert codes == {
+        "max_lag_reduced",
+        "retention_not_measurable",
+        "repeated_values",
+        "missing_values",
+    }
+
+
+def test_preparation_notes_give_the_window_and_the_half_width(result: TableScreenResult) -> None:
+    assert result.screen is not None
+    assert result.screen.trend_removal is not None
+    trend, relative = present_table_screen(result).preparation_notes
+    assert f"latest {result.screen.trend_removal.window} periods" in trend
+    assert "only a few different values were left" in trend
+
+    plain = _only_booked(result, max_lag=8)
+    (tie_break,) = present_table_screen(plain).preparation_notes
+    assert "up to 0.5 was added" in tie_break
+    assert "0.00619 was added to or taken from its value in" in relative
+    removal = result.screen.trend_removal.model_copy(update={"target_operation": "ratio"})
+    by_ratio = result.model_copy(
+        update={"screen": result.screen.model_copy(update={"trend_removal": removal})}
+    )
+    assert (
+        "its value relative to that average" in present_table_screen(by_ratio).preparation_notes[1]
+    )
+    for note in (trend, relative, tie_break):
+        assert not JARGON.search(note)
+        assert len(re.findall(r"\.(?!\d)", note)) == 1, "one sentence each"
+
+
+def test_refused_table_has_no_call_and_no_notes(refused: TableScreenResult) -> None:
+    view = present_table_screen(refused)
+    assert (view.status, view.rows, view.python_call) == ("refused", (), None)
+    assert view.preparation_notes == ()
+    assert "No input was tested" in view.checklist_markdown
+    assert view.check_messages[0].text in view.checklist_markdown
+    with pytest.raises(ValueError, match="refused"):
+        render_python_call(refused)
+
+
+def test_checklist_covers_every_input(result: TableScreenResult) -> None:
+    view = present_table_screen(result)
+    text = view.checklist_markdown
+    for row in view.rows:
+        assert f"{row.verdict_label}. {row.reason_text}" in text
+    assert "## Not tested\n\n- **index** (Past values)" in text
+    assert "not that the input has no effect" in text
+    assert not JARGON.search(text)
+
+
+def test_checklist_neutralises_markup_in_names(refused: TableScreenResult) -> None:
+    settings = refused.settings.model_copy(update={"target": "a\n# b <img> *c* | d"})
+    text = present_table_screen(
+        refused.model_copy(update={"settings": settings})
+    ).checklist_markdown
+    assert text.splitlines()[0] == r"# Inputs for forecasting a # b \<img> \*c\* \| d"
+
+
+@pytest.mark.parametrize("max_lag", [40, 8])
+def test_python_call_reproduces_screen(
+    max_lag: int,
+    table: pd.DataFrame,
+    result: TableScreenResult,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    screen = result if max_lag == 40 else _only_booked(result, max_lag=max_lag)
+    assert screen.screen is not None
+    if max_lag == 40:
+        assert screen.screen.max_lag == 23, "the call must use the reduced value"
+    table.to_csv(tmp_path / "your_table.csv", index=False)
+    monkeypatch.chdir(tmp_path)
+    call = present_table_screen(screen).python_call
+    assert call is not None
+    assert "index" not in call.replace("index=", "")
+    namespace: dict[str, object] = {}
+    exec(call, namespace)  # noqa: S102
+    repeated = namespace["result"]
+    assert isinstance(repeated, InputScreenResult)
+    assert repeated == screen.screen
+
+
+def _only_booked(result: TableScreenResult, *, max_lag: int) -> TableScreenResult:
+    """Screen one known-future driver of the same target, without trend removal."""
+    rng = np.random.default_rng(8)
+    booked = rng.normal(size=N)
+    return run_table_screen(
+        TableScreenRequest(
+            columns=(
+                TableColumn(
+                    name="units sold",
+                    values=tuple(np.round(np.linspace(100, 180, N) + 6 * booked).tolist()),
+                ),
+                TableColumn(name="booked", values=tuple(np.round(30 + 4 * booked, 2).tolist())),
+            ),
+            target="units sold",
+            horizon=result.settings.horizon,
+            availability={"booked": DriverAvailability(role="known_future")},
+            max_lag=max_lag,
+        )
+    )
