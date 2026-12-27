@@ -16,6 +16,7 @@ from forecastability import (
     InputScreenResult,
     TriageRequest,
     build_forecast_prep_contract,
+    generate_covariant_benchmark,
     generate_demand_driver_panel,
     run_input_screen,
     run_triage,
@@ -30,6 +31,12 @@ from forecastability.use_cases import run_input_screen as _public_use_case
 from forecastability.utils.synthetic import DemandPanelTruth
 
 EXPECTED = Path("docs/fixtures/input_screen/expected/demand_panel_screen.json")
+BENCHMARK_VERDICTS = {
+    "driver_direct": "use",
+    "driver_mediated": "use",
+    "driver_nonlin_sq": "use",
+    "driver_noise": "exclude",
+}
 ESTIMATES = {"cross_ami", "cross_pami", "retention", "evidence"}
 
 
@@ -152,15 +159,69 @@ def _ar1(rng: np.random.Generator, n: int, phi: float) -> np.ndarray:
     return series
 
 
-def test_lag_one_signal_is_not_called_new_information() -> None:
+def _benchmark_verdicts(seed: int) -> dict[str, str]:
+    frame = generate_covariant_benchmark(n=1500, seed=seed)
+    result = run_input_screen(
+        frame["target"].to_numpy(),
+        {name: frame[name].to_numpy() for name in BENCHMARK_VERDICTS},
+        horizon=1,
+        availability=dict.fromkeys(BENCHMARK_VERDICTS, DriverAvailability()),
+        max_lag=10,
+        n_jobs=2,
+    )
+    return {row.driver: row.verdict for row in result.rows}
+
+
+def test_covariant_benchmark_parents_are_used() -> None:
+    assert _benchmark_verdicts(42) == BENCHMARK_VERDICTS
+
+
+@pytest.mark.slow
+def test_covariant_benchmark_across_seeds() -> None:
+    runs = [_benchmark_verdicts(seed) for seed in (42, *range(1, 10))]
+    for name, verdict in BENCHMARK_VERDICTS.items():
+        assert sum(run[name] == verdict for run in runs) >= 9, name
+
+
+def test_noisy_copy_of_the_target_is_rarely_cleared() -> None:
+    """Over 40 seeds, 1 copy is cleared and 5 are borderline, all on noise at the peak lag."""
+    verdicts = []
+    for seed in range(8):
+        rng = np.random.default_rng(seed)
+        target = _ar1(rng, 600, 0.9)
+        result = run_input_screen(
+            target,
+            {"copy": target + 0.4 * target.std() * rng.normal(size=600)},
+            horizon=4,
+            availability={"copy": DriverAvailability()},
+            max_lag=8,
+        )
+        verdicts.append(result.rows[0].verdict)
+    assert verdicts.count("use") <= 1
+    assert verdicts.count("exclude") >= 6
+
+
+def test_new_information_at_lag_one_differs_from_a_copy() -> None:
     rng = np.random.default_rng(0)
     driver = rng.normal(size=300)
-    target = np.concatenate([[0.0], driver[:-1]]) + 0.3 * rng.normal(size=300)
-    row = run_input_screen(
-        target, {"x": driver}, horizon=1, availability={"x": DriverAvailability()}, max_lag=5
-    ).rows[0]
-    assert (row.peak_lag, row.retention) == (1, None)
-    assert (row.verdict, row.reason) == ("use_with_caution", "target_history_not_conditioned")
+    noise = rng.normal(size=300)
+    acting = np.concatenate([[0.0], driver[:-1]]) + 0.3 * noise
+    remembered = _ar1(rng, 300, 0.8)
+    copy = remembered + 0.3 * noise
+
+    def screen(target: np.ndarray, series: np.ndarray) -> tuple[object, ...]:
+        row = run_input_screen(
+            target, {"x": series}, horizon=1, availability={"x": DriverAvailability()}, max_lag=2
+        ).rows[0]
+        return row.verdict, row.reason, row.retention, row.cautions
+
+    assert screen(acting, driver) == ("use", "signal_beyond_target_history", None, ())
+    assert screen(remembered, copy) == (
+        "use",
+        "no_history_in_between",
+        None,
+        ("possible_copy_of_target",),
+    )
 
 
 def test_short_sample_does_not_call_a_genuine_driver_redundant() -> None:
@@ -260,6 +321,7 @@ def test_screen_composes_use_cases_and_pure_services_only() -> None:
     assert outside_domain == {
         "forecastability.services.availability_service",
         "forecastability.services.demand_pattern_service",
+        "forecastability.services.driver_signal_service",
         "forecastability.services.screen_verdict_service",
         "forecastability.use_cases.run_covariant_analysis",
     }

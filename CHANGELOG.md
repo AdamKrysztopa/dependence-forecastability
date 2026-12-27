@@ -17,7 +17,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Added
 
-- **`run_input_screen`** screens candidate drivers for a forecast horizon in one call. Each driver gets a verdict (`use`, `use_with_caution`, `borderline`, `exclude`), a reason code, and the evidence per lag. The result renders as a Markdown table or a figure, and `build_forecast_prep_contract(input_screen=...)` exports the cleared drivers.
+- **`run_input_screen`** screens candidate drivers for a forecast horizon in one call. Each driver gets a verdict (`use`, `use_with_caution`, `borderline`, `exclude`), a reason code, and the evidence per lag. A driver is cleared when any significant lag keeps its signal after the target's own history, not only the strongest lag. The result renders as a Markdown table or a figure, and `build_forecast_prep_contract(input_screen=...)` exports the cleared drivers.
 - **`DriverAvailability`** states when a driver becomes known: `known_future`, `past_only`, `delayed` with a publication delay, or `forecast_proxy`. The screen, `run_lagged_exogenous_triage`, `LagAwareModMRMRConfig`, and `build_forecast_prep_contract` accept it and never select a lag that is not known at the forecast origin.
 - **`classify_demand_pattern`** reports smooth, erratic, intermittent, or lumpy demand (Syntetos–Boylan–Croston). The readiness report and the routing now warn about intermittent and lumpy series, for which the estimators are unreliable.
 - **`TriageRequest.significance_correction`** selects per-lag, Romano–Wolf, Benjamini–Hochberg, or Benjamini–Yekutieli decisions. `TriageResult.significance` records what was used, and `ForecastabilityProfile.significant_horizons` lists the horizons above their own band.

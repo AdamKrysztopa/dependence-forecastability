@@ -107,11 +107,12 @@ This release makes the screen a first-class, typed, one-call surface, gives it a
 Decided during implementation, each with its reason:
 
 - **Significance over legal lags.** The screen uses a one-sided Romano–Wolf decision over the legal lags of each driver. The per-lag band of section 2.2 flagged 36–41% of unrelated autoregressive pairs; this decision flagged 1 of 60 at `alpha = 0.01`. `significance_correction="none"` gives the per-lag rule.
-- **Retention that cannot be measured.** At a peak lag of 1 there is no history to remove, and below 10 observations per removed lag the regression also removes genuine signal. The verdict is then `use_with_caution` with the reason `target_history_not_conditioned`.
+- **Retention that cannot be measured.** Below 10 observations per removed lag the regression also removes genuine signal. The verdict is then `use_with_caution` with the reason `target_history_not_conditioned`.
 - **Intermittent and lumpy targets** cap the verdict at `use_with_caution`.
 - **Known-future drivers** are tested from lag 0, not lag 1, because a booking or a holiday usually acts on its own day.
 - **One call per driver**, so a verdict does not depend on which other candidates are screened.
-- **Retention stays at the peak lag**, as planned. With a strongly autoregressive target, noise can move the peak one lag past the true effect, and a genuine driver then looks redundant. The caution `retained_at_another_lag` marks this case.
+- **Any significant lag can clear a driver**, not only the peak. With an autoregressive target the peak falls after the true effect, where the target's history already carries the driver; on `generate_covariant_benchmark` a true parent was excluded. A lag other than the strongest counts only if its cross-pAMI clears the surrogate noise. Lag 1 has no history in between and counts as kept.
+- **A second test, on the target's innovations**, shares the family-wise error rate with the first. Without it `driver_nonlin_sq` was significant in 3 of 10 seeds. It replaces "adds no estimator" with one regression on known history. The rule was settled after seeing the benchmark seeds, so those seeds are not independent evidence for it.
 
 ### Baseline observations
 

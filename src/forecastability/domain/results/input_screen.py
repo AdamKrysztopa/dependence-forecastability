@@ -20,6 +20,8 @@ ScreenReason = Literal[
     "forecast_proxy_holds",
     "target_history_not_conditioned",
     "holds_beyond_target_history",
+    "signal_beyond_target_history",
+    "no_history_in_between",
     "weak_beyond_target_history",
     "redundant_with_target_history",
     "intermittent_target",
@@ -28,7 +30,7 @@ ScreenReason = Literal[
 ScreenCaution = Literal[
     "retention_above_one",
     "conditioning_spans_forecast_gap",
-    "retained_at_another_lag",
+    "possible_copy_of_target",
     "few_observations_per_lag",
 ]
 
@@ -47,9 +49,39 @@ class DriverLagEvidence(BaseModel):
             "target. A linear approximation to conditional mutual information."
         )
     )
-    significant: bool | None = Field(
-        description="Decision against the surrogate null; None for a blocked, untested lag."
+    innovation_ami: float | None = Field(
+        default=None,
+        description=(
+            "Cross-AMI, in nats, with the part of the target that its own values known at the "
+            "forecast origin do not explain linearly. None for a blocked lag, and when too few "
+            "observations remain."
+        ),
     )
+    significant_cross_ami: bool | None = Field(
+        description="Decision on the cross-AMI; None for a blocked, untested lag."
+    )
+    significant_innovation: bool | None = Field(
+        description="Decision on the innovation cross-AMI; None for a blocked, untested lag."
+    )
+    retention: float | None = Field(
+        default=None,
+        description=(
+            "Cross-pAMI over cross-AMI. None unless the cross-AMI is significant, the lag is "
+            "above 1, there are 10 observations per removed lag, and the cross-pAMI stands above "
+            "the surrogate noise level or the lag is the peak."
+        ),
+    )
+    too_few_observations: bool = Field(
+        default=False,
+        description="Whether a significant lag has under 10 observations per removed lag.",
+    )
+
+    @property
+    def significant(self) -> bool | None:
+        """Whether either test finds a signal; ``None`` for a blocked, untested lag."""
+        if self.significant_cross_ami is None:
+            return None
+        return self.significant_cross_ami or bool(self.significant_innovation)
 
 
 class DriverScreenRow(BaseModel):
@@ -62,7 +94,11 @@ class DriverScreenRow(BaseModel):
     horizon: int = Field(ge=1, description="Forecast horizon the lags were judged against.")
     legal_lags: tuple[int, ...] = Field(description="Tested lags known at the forecast origin.")
     blocked_lags: tuple[int, ...] = Field(description="Lags not yet known at the forecast origin.")
-    significant_lags: tuple[int, ...] = Field(description="Legal lags above the surrogate null.")
+    significant_lags: tuple[int, ...] = Field(
+        description=(
+            "Legal lags with a significant cross-AMI, before or after the target's known history."
+        )
+    )
     peak_lag: int | None = Field(description="Legal lag with the highest cross-AMI.")
     cross_ami: float | None = Field(description="Cross-AMI at the peak legal lag, in nats.")
     cross_pami: float | None = Field(
@@ -70,13 +106,16 @@ class DriverScreenRow(BaseModel):
     )
     retention: float | None = Field(
         description=(
-            "Share of cross-AMI remaining after linearly removing from the target its values at "
-            "lags 1..k-1. The driver is not adjusted, the target value at the driver's own "
-            "timestamp is not removed, and for horizons above 1 some removed values are unknown "
-            "at the forecast origin. A heuristic, not incremental forecast skill. None when the "
-            "peak lag is 0 or 1, where nothing can be removed, and when there are fewer than 10 "
-            "observations per removed lag."
+            "Highest share of cross-AMI, over the significant lags, remaining after linearly "
+            "removing from the target its values at lags 1..k-1. The driver is not adjusted, the "
+            "target value at the driver's own timestamp is not removed, and for horizons above 1 "
+            "some removed values are unknown at the forecast origin. A heuristic, not incremental "
+            "forecast skill. None when it did not decide: for a known-future driver, without a "
+            "significant lag above 1, or when another lag settled the verdict."
         )
+    )
+    retention_lag: int | None = Field(
+        default=None, description="Lag at which the retention was measured."
     )
     verdict: ScreenVerdict = Field(description="Decision for this driver.")
     reason: ScreenReason = Field(description="Rule that produced the verdict.")
@@ -105,6 +144,10 @@ class DriverScreenRow(BaseModel):
             raise ValueError(f"{self.driver}: significant_lags must be a subset of legal_lags")
         if self.peak_lag is not None and self.peak_lag not in self.legal_lags:
             raise ValueError(f"{self.driver}: peak_lag must be a legal lag")
+        if (self.retention is None) != (self.retention_lag is None):
+            raise ValueError(f"{self.driver}: retention and retention_lag go together")
+        if self.retention_lag is not None and self.retention_lag not in self.significant_lags:
+            raise ValueError(f"{self.driver}: retention_lag must be a significant lag")
         return self
 
 
@@ -125,7 +168,7 @@ class InputScreenResult(BaseModel):
     significance: SignificanceProvenance = Field(
         description=(
             "How significance was decided. The error rate holds per driver, over its legal "
-            "lags; there is no correction across drivers."
+            "lags and both tests; there is no correction across drivers."
         )
     )
     retention_hold: float = Field(

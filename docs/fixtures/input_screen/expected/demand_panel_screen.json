@@ -42,6 +42,7 @@
       "cross_ami": 0.07021822284127133,
       "cross_pami": 0.07021822284127133,
       "retention": null,
+      "retention_lag": null,
       "verdict": "use",
       "reason": "known_future_signal",
       "cautions": [],
@@ -51,154 +52,242 @@
           "legal": true,
           "cross_ami": 0.07021822284127133,
           "cross_pami": 0.07021822284127133,
-          "significant": true
+          "innovation_ami": 0.1129418702461722,
+          "significant_cross_ami": true,
+          "significant_innovation": true,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 1,
           "legal": true,
           "cross_ami": 0.020860699648387993,
           "cross_pami": 0.020860699648387993,
-          "significant": false
+          "innovation_ami": 0.015928336261372245,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.01045270213471472,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.012076047123131595,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": true,
           "cross_ami": 0.0017262661090384768,
           "cross_pami": 0.009112997288156066,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": true,
           "cross_ami": 0.031821895067734474,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": true,
           "cross_ami": 0.001356608479484045,
           "cross_pami": 0.008851060628793483,
-          "significant": false
+          "innovation_ami": 0.0024954972868593828,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.009644547302187334,
           "cross_pami": 0.02111630673001752,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.0005482752107273114,
           "cross_pami": 0.015675146252556615,
-          "significant": false
+          "innovation_ami": 0.01262262472989395,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.002263335845067438,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.014843211570475745,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.020159155976776866,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.002844975667641414,
-          "significant": false
+          "innovation_ami": 0.012043828780228694,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.008637802654632765,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.022801220875047434,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.003440646325911345,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.006873700653314607,
           "cross_pami": 0.006579247727197313,
-          "significant": false
+          "innovation_ami": 0.014495620560030176,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.011949936609594758,
           "cross_pami": 0.012953504293906626,
-          "significant": false
+          "innovation_ami": 0.0038975384426054305,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.0004162829192591033,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.021909947970836008,
           "cross_pami": 0.011729862453167428,
-          "significant": false
+          "innovation_ami": 0.018139590771307113,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -241,6 +330,7 @@
       "cross_ami": 0.10397495621097086,
       "cross_pami": 0.11573822893072627,
       "retention": 1.113135635237846,
+      "retention_lag": 8,
       "verdict": "use_with_caution",
       "reason": "forecast_proxy_holds",
       "cautions": [
@@ -253,147 +343,231 @@
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.011712051583413263,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.019451318358292724,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.006835396427073093,
           "cross_pami": 0.012613127617671083,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.011797898757438752,
           "cross_pami": 0.019080790280157522,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.02457926726736126,
           "cross_pami": 0.034254196565629336,
-          "significant": false
+          "innovation_ami": 0.01570308011927324,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.10397495621097086,
           "cross_pami": 0.11573822893072627,
-          "significant": true
+          "innovation_ami": 0.14134025712199616,
+          "significant_cross_ami": true,
+          "significant_innovation": true,
+          "retention": 1.113135635237846,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.03579380574135538,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.03988030190256975,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.020417266519600297,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.01365814521270714,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.006589548297081471,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0012926135230273417,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.00966092782038075,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.010250821070116878,
           "cross_pami": 0.00259680844229937,
-          "significant": false
+          "innovation_ami": 0.005314262863739927,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.008684636110879218,
           "cross_pami": 0.011456810041735821,
-          "significant": false
+          "innovation_ami": 0.005806226920745061,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.004484495282031098,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.009538219402520198,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.01126207161864734,
           "cross_pami": 0.0066548213868502515,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.01525252667288246,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.014814132203794905,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.008196882792893767,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -436,6 +610,7 @@
       "cross_ami": 0.06305482145560326,
       "cross_pami": 0.05728111259609925,
       "retention": 0.9084335071257118,
+      "retention_lag": 12,
       "verdict": "use",
       "reason": "holds_beyond_target_history",
       "cautions": [
@@ -447,147 +622,231 @@
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.00946539172468519,
           "cross_pami": 0.013718809093512974,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.0032278813947463902,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.008652313691269953,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.00889880197804871,
           "cross_pami": 0.001872527608761665,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": false,
           "cross_ami": 0.021403008667053136,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.010617744228092363,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.02591318070571713,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.01685424044689121,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.008157183359376319,
           "cross_pami": 0.010680283753007558,
-          "significant": false
+          "innovation_ami": 0.013598966570282478,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.06305482145560326,
           "cross_pami": 0.05728111259609925,
-          "significant": true
+          "innovation_ami": 0.08616125031687893,
+          "significant_cross_ami": true,
+          "significant_innovation": true,
+          "retention": 0.9084335071257118,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.014942556376241534,
           "cross_pami": 0.007573914592033937,
-          "significant": false
+          "innovation_ami": 0.01579256447805033,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0013789782958903984,
-          "significant": false
+          "innovation_ami": 0.014325380839760982,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.011493324222515255,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.007177740727545512,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.011355385219505187,
           "cross_pami": 0.012394581033958296,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0053211560969792515,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.017379279250250512,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.02256813486232012,
           "cross_pami": 0.013661334018977733,
-          "significant": false
+          "innovation_ami": 0.026459388280097862,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.01950023349603658,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -634,6 +893,7 @@
       "cross_ami": 0.10207477908504714,
       "cross_pami": 0.0003816196767889579,
       "retention": 0.0037386284859945496,
+      "retention_lag": 7,
       "verdict": "exclude",
       "reason": "redundant_with_target_history",
       "cautions": [
@@ -645,147 +905,231 @@
           "legal": false,
           "cross_ami": 0.2499672717669199,
           "cross_pami": 0.2499672717669199,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.05793670260093098,
           "cross_pami": 0.02744834595437151,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.013776533859280349,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.02033121050043807,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.04569922392075387,
           "cross_pami": 0.008479766808652478,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.09734401203381005,
           "cross_pami": 0.024527394083786014,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.10207477908504714,
           "cross_pami": 0.0003816196767889579,
-          "significant": true
+          "innovation_ami": 0.004680651400863489,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": 0.0037386284859945496,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.09108053739423827,
           "cross_pami": 0.001249114436602916,
-          "significant": true
+          "innovation_ami": 0.0,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.048593912357922875,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.018825374344563883,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.0023739525899104663,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.008979181584749973,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.03210196305763269,
           "cross_pami": 0.040039310048283205,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.06612291778029444,
           "cross_pami": 0.012115358463144155,
-          "significant": true
+          "innovation_ami": 0.015873940121597485,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.09907663528201294,
           "cross_pami": 0.0,
-          "significant": true
+          "innovation_ami": 0.0,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.05809911502262377,
           "cross_pami": 0.0024894922668270425,
-          "significant": false
+          "innovation_ami": 0.01474324518115111,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.012730124322092529,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.004770278341042378,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0030096660748935022,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.023497391292440106,
           "cross_pami": 0.024638043293544243,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.0002972964152112567,
           "cross_pami": 0.003171700879355477,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.049630571161106474,
           "cross_pami": 0.028623885106736857,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.08217732643179332,
           "cross_pami": 0.0,
-          "significant": true
+          "innovation_ami": 0.011635667326287624,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -824,16 +1168,13 @@
       "significant_lags": [
         7,
         8,
-        13,
-        14,
-        15,
-        20,
-        21
+        14
       ],
       "peak_lag": 7,
       "cross_ami": 0.28816267185999056,
       "cross_pami": 0.04913289879108973,
       "retention": 0.17050403674408565,
+      "retention_lag": 7,
       "verdict": "borderline",
       "reason": "weak_beyond_target_history",
       "cautions": [
@@ -845,147 +1186,231 @@
           "legal": false,
           "cross_ami": 0.1821167481668331,
           "cross_pami": 0.1821167481668331,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.056516996259867724,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.022908910667772453,
           "cross_pami": 0.008376212881961997,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.03792315866058171,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.08011420119547719,
           "cross_pami": 0.018553956825111406,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.14794165686401062,
           "cross_pami": 0.037829834554809594,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.28816267185999056,
           "cross_pami": 0.04913289879108973,
-          "significant": true
+          "innovation_ami": 0.04336552388352377,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": 0.17050403674408565,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.16278477632708732,
           "cross_pami": 0.0,
-          "significant": true
+          "innovation_ami": 0.022082836388880978,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.08269529502850581,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.021513322645509092,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.0004227755634040875,
           "cross_pami": 0.012244730794887637,
-          "significant": false
+          "innovation_ami": 0.04046160394470277,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.005836170997932655,
           "cross_pami": 0.002004202588727466,
-          "significant": false
+          "innovation_ami": 0.017817841551556413,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.059141989446700016,
           "cross_pami": 0.0008721789096490795,
-          "significant": false
+          "innovation_ami": 0.022096354765926307,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.11225285554787234,
           "cross_pami": 0.020819953101777422,
-          "significant": true
+          "innovation_ami": 0.018944050751988684,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.15044332104712854,
           "cross_pami": 0.0019473961604710155,
-          "significant": true
+          "innovation_ami": 0.018033700547311682,
+          "significant_cross_ami": true,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.14376032516587056,
           "cross_pami": 0.0,
-          "significant": true
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.0723452793496131,
           "cross_pami": 0.005931412974400807,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.0013406847146884004,
           "cross_pami": 0.019228703062616148,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.00128109036069457,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.009587173063179577,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.016613660926832807,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.01041474455033864,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.11039077409341047,
           "cross_pami": 0.0,
-          "significant": true
+          "innovation_ami": 0.024288449297173997,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.11313360009511797,
           "cross_pami": 0.021042390270571865,
-          "significant": true
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -1025,159 +1450,242 @@
       "peak_lag": 13,
       "cross_ami": 0.032680079871179046,
       "cross_pami": 0.0,
-      "retention": 0.0,
+      "retention": null,
+      "retention_lag": null,
       "verdict": "exclude",
       "reason": "no_significant_signal",
-      "cautions": [
-        "conditioning_spans_forecast_gap"
-      ],
+      "cautions": [],
       "evidence": [
         {
           "lag": 1,
           "legal": false,
           "cross_ami": 0.013979442675037035,
           "cross_pami": 0.013979442675037035,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.02369016376384714,
           "cross_pami": 0.02927591933673579,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.006698520746943437,
           "cross_pami": 0.0025645028464618136,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.004272138538547132,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.002987205682685179,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.00557252724603341,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.012160676792506209,
           "cross_pami": 0.010431882781705148,
-          "significant": false
+          "innovation_ami": 0.01147688429966287,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.005874489887490952,
           "cross_pami": 0.019707201805861274,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.0013308662208952882,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.01477981413366436,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.032680079871179046,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.0070639097137705775,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0025436682442876446,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0016903823958802633,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.013536417627833863,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.003669697469947053,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.012121897317545205,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.00875534627923269,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.015845202171254513,
-          "significant": false
+          "innovation_ami": 0.00849196988293599,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0068335994389130406,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     },
@@ -1217,159 +1725,242 @@
       "peak_lag": 18,
       "cross_ami": 0.03157322942085372,
       "cross_pami": 0.004316259483246654,
-      "retention": 0.1367063034862002,
+      "retention": null,
+      "retention_lag": null,
       "verdict": "exclude",
       "reason": "no_significant_signal",
-      "cautions": [
-        "conditioning_spans_forecast_gap"
-      ],
+      "cautions": [],
       "evidence": [
         {
           "lag": 1,
           "legal": false,
           "cross_ami": 0.004501875266918809,
           "cross_pami": 0.004501875266918809,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 2,
           "legal": false,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 3,
           "legal": false,
           "cross_ami": 0.004906136907397496,
           "cross_pami": 0.01515843118550464,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 4,
           "legal": false,
           "cross_ami": 0.007322560525257593,
           "cross_pami": 0.010518694734702017,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 5,
           "legal": false,
           "cross_ami": 0.016977022966692346,
           "cross_pami": 0.02199766406384196,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 6,
           "legal": false,
           "cross_ami": 0.006080184680310907,
           "cross_pami": 0.025916772066735483,
-          "significant": null
+          "innovation_ami": null,
+          "significant_cross_ami": null,
+          "significant_innovation": null,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 7,
           "legal": true,
           "cross_ami": 0.006359712223344971,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 8,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.014532436304587115,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 9,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 10,
           "legal": true,
           "cross_ami": 0.004448702104869362,
           "cross_pami": 0.004046467327896153,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 11,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.010905581158621835,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 12,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 13,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 14,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 15,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.00018951573921643927,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 16,
           "legal": true,
           "cross_ami": 0.009176535348147219,
           "cross_pami": 0.02030867497107991,
-          "significant": false
+          "innovation_ami": 0.0,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 17,
           "legal": true,
           "cross_ami": 0.015897757365332943,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.004090834909954211,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 18,
           "legal": true,
           "cross_ami": 0.03157322942085372,
           "cross_pami": 0.004316259483246654,
-          "significant": false
+          "innovation_ami": 0.015004982110181864,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 19,
           "legal": true,
           "cross_ami": 0.016633413953540455,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.012075792173333433,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 20,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.0,
-          "significant": false
+          "innovation_ami": 0.011843802564643013,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         },
         {
           "lag": 21,
           "legal": true,
           "cross_ami": 0.0,
           "cross_pami": 0.006485602888917974,
-          "significant": false
+          "innovation_ami": 0.005731770905017974,
+          "significant_cross_ami": false,
+          "significant_innovation": false,
+          "retention": null,
+          "too_few_observations": false
         }
       ]
     }

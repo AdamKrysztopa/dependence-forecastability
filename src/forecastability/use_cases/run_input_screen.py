@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Literal
 
 import numpy as np
@@ -13,18 +14,17 @@ from forecastability.domain.results.input_screen import (
     InputScreenResult,
     ScreenCaution,
 )
-from forecastability.domain.results.significance_correction import (
-    SignificanceProvenance,
-    SurrogateBandConfig,
-)
+from forecastability.domain.results.significance_correction import SignificanceProvenance
 from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.domain.value_objects.types import CovariantSummaryRow
 from forecastability.domain.value_objects.validation import validate_time_series
 from forecastability.services.availability_service import partition_lags, require_availability
 from forecastability.services.demand_pattern_service import classify_demand_pattern
+from forecastability.services.driver_signal_service import DriverSignal, detect_driver_signal
 from forecastability.services.screen_verdict_service import (
     RETENTION_FLOOR,
     RETENTION_HOLD,
+    check_history,
     decide_verdict,
 )
 from forecastability.use_cases.run_covariant_analysis import run_covariant_analysis
@@ -52,10 +52,11 @@ def run_input_screen(
     """Decide which candidate drivers a model for *horizon* should see, and why.
 
     For each driver the screen keeps the lags that are known when the forecast is
-    made, tests their cross-AMI against phase-randomised targets, and measures how
-    much of the peak signal is left after the target's own history. It establishes
-    availability, association, and redundancy. It does not establish cause, and it
-    is not a back-test.
+    made and tests their cross-AMI against phase-randomised targets: once with the
+    target, once with the part of it that its known history does not explain. A
+    driver is cleared when any significant lag keeps its signal after the target's
+    own history. The screen establishes availability, association, and redundancy.
+    It does not establish cause, and it is not a back-test.
 
     The test assumes stationary series: remove trends first, or two unrelated
     trending series look related. In a rolling-origin evaluation, pass the training
@@ -73,8 +74,8 @@ def run_input_screen(
         alpha: Error rate of the significance decision, one-sided. It must be at
             least ``1 / (n_surrogates + 1)``.
         significance_correction: ``"romano_wolf"`` holds *alpha* over all legal lags
-            of a driver. ``"none"`` tests each lag alone, so a driver without any
-            signal passes far more often than *alpha*.
+            of a driver and both tests. ``"none"`` tests each lag alone, so a driver
+            without any signal passes far more often than *alpha*.
         random_state: Seed. A verdict does not depend on which other drivers are
             screened with it.
         n_jobs: Worker processes; ``-1`` uses all CPUs. Results do not depend on it.
@@ -165,56 +166,61 @@ def _screen_driver(
     demand_pattern: DemandPatternReport,
 ) -> DriverScreenRow:
     legal_lags, blocked_lags = partition_lags(availability, horizon=horizon, max_lag=max_lag)
-    # One call per driver: the bundle seeds by position, so screening drivers
-    # together would let one candidate change another's verdict.
     bundle = run_covariant_analysis(
         target,
         {name: series},
         max_lag=max_lag,
         methods=["cross_ami", "cross_pami"],
-        n_surrogates=n_surrogates,
         random_state=random_state,
-        significance_mode="phase" if legal_lags else "none",
-        n_jobs_significance=n_jobs,
-        significance_band=SurrogateBandConfig(
-            alpha=alpha,
-            correction=correction,
-            one_sided=True,
-            min_lag=legal_lags[0] if legal_lags else None,
-        ),
+        significance_mode="none",
         include_lag_zero=availability.role == "known_future",
     )
-    evidence = tuple(
-        _lag_evidence(row, legal=row.lag in legal_lags)
-        for row in sorted(bundle.summary_table, key=lambda row: row.lag)
+    # Every driver gets the same seed, so one candidate cannot change another's verdict.
+    signal = (
+        detect_driver_signal(
+            target,
+            np.asarray(series, dtype=float),
+            lags=legal_lags,
+            horizon=horizon,
+            max_lag=max_lag,
+            n_surrogates=n_surrogates,
+            alpha=alpha,
+            correction=correction,
+            random_state=random_state,
+            n_jobs=n_jobs,
+        )
+        if legal_lags
+        else None
+    )
+    evidence = _collect_evidence(
+        sorted(bundle.summary_table, key=lambda row: row.lag),
+        legal_lags=legal_lags,
+        signal=signal,
+        n_observations=int(target.size),
     )
     legal = [item for item in evidence if item.legal]
     significant_lags = tuple(item.lag for item in legal if item.significant)
     peak = max(legal, key=lambda item: (item.cross_ami, -item.lag), default=None)
-    n_observations = int(target.size)
-    retention = _retention(peak, n_observations)
+    history = check_history(legal)
 
     verdict, reason = decide_verdict(
         role=availability.role,
         has_legal_lag=bool(legal_lags),
         significant=bool(significant_lags),
-        retention=retention,
+        history=history,
         intermittent_target=demand_pattern.is_intermittent,
     )
+    # The verdict on a known-future driver does not depend on the target's history.
+    decided_by = history.decided_by if availability.role != "known_future" else None
+    retention = history.retention if decided_by == "retention" else None
     cautions: list[ScreenCaution] = []
     if retention is not None and retention > 1.0:
         cautions.append("retention_above_one")
-    if retention is not None and horizon > 1 and availability.role != "known_future":
+    if retention is not None and horizon > 1:
         cautions.append("conditioning_spans_forecast_gap")
-    # One lag past the true effect, the target's history already carries the driver,
-    # so a peak displaced by noise can make a genuine driver look redundant.
-    if reason in {"weak_beyond_target_history", "redundant_with_target_history"} and any(
-        (_retention(item, n_observations) or 0.0) >= RETENTION_HOLD
-        for item in legal
-        if item.significant
-    ):
-        cautions.append("retained_at_another_lag")
-    if reason == "target_history_not_conditioned" and peak is not None and peak.lag > 1:
+    if decided_by == "adjacent_lag":
+        cautions.append("possible_copy_of_target")
+    if reason == "target_history_not_conditioned":
         cautions.append("few_observations_per_lag")
 
     return DriverScreenRow(
@@ -228,6 +234,7 @@ def _screen_driver(
         cross_ami=peak.cross_ami if peak else None,
         cross_pami=peak.cross_pami if peak else None,
         retention=retention,
+        retention_lag=history.retention_lag if retention is not None else None,
         verdict=verdict,
         reason=reason,
         cautions=tuple(cautions),
@@ -235,26 +242,74 @@ def _screen_driver(
     )
 
 
-def _lag_evidence(row: CovariantSummaryRow, *, legal: bool) -> DriverLagEvidence:
-    if row.cross_ami is None or row.cross_pami is None:
-        raise RuntimeError(f"covariant analysis returned no evidence for lag {row.lag}")
-    return DriverLagEvidence(
-        lag=row.lag,
-        legal=legal,
-        cross_ami=row.cross_ami,
-        cross_pami=row.cross_pami,
-        significant=row.significance == "above_band" if legal else None,
+def _collect_evidence(
+    rows: Sequence[CovariantSummaryRow],
+    *,
+    legal_lags: tuple[int, ...],
+    signal: DriverSignal | None,
+    n_observations: int,
+) -> tuple[DriverLagEvidence, ...]:
+    position = {lag: index for index, lag in enumerate(legal_lags)}
+    significant = [
+        row
+        for row in rows
+        if signal is not None
+        and row.lag in position
+        and signal.significant_cross_ami[position[row.lag]]
+    ]
+    strongest = max(significant, key=lambda row: row.cross_ami or 0.0, default=None)
+    return tuple(
+        _lag_evidence(
+            row,
+            index=position.get(row.lag),
+            signal=signal,
+            strongest=row is strongest,
+            n_observations=n_observations,
+        )
+        for row in rows
     )
 
 
-def _retention(peak: DriverLagEvidence | None, n_observations: int) -> float | None:
-    # At lags 0 and 1 there is no intermediate target value to remove, so
-    # cross-pAMI equals cross-AMI and a ratio of 1 would carry no information.
-    if peak is None or peak.lag <= 1 or peak.cross_ami <= 0.0:
-        return None
-    if n_observations - peak.lag < _PAIRS_PER_REMOVED_LAG * (peak.lag - 1):
-        return None
-    return peak.cross_pami / peak.cross_ami
+def _lag_evidence(
+    row: CovariantSummaryRow,
+    *,
+    index: int | None,
+    signal: DriverSignal | None,
+    strongest: bool,
+    n_observations: int,
+) -> DriverLagEvidence:
+    if row.cross_ami is None or row.cross_pami is None:
+        raise RuntimeError(f"covariant analysis returned no evidence for lag {row.lag}")
+    if signal is None or index is None:
+        return DriverLagEvidence(
+            lag=row.lag,
+            legal=False,
+            cross_ami=row.cross_ami,
+            cross_pami=row.cross_pami,
+            significant_cross_ami=None,
+            significant_innovation=None,
+        )
+    significant = bool(signal.significant_cross_ami[index])
+    # Lags 0 and 1 have no intermediate target value to remove.
+    needs_removal = significant and row.lag > 1
+    too_few = needs_removal and n_observations - row.lag < _PAIRS_PER_REMOVED_LAG * (row.lag - 1)
+    # At a weak lag the ratio is noise over noise, so it must first clear the null.
+    counts = strongest or row.cross_pami > signal.noise_level[index]
+    return DriverLagEvidence(
+        lag=row.lag,
+        legal=True,
+        cross_ami=row.cross_ami,
+        cross_pami=row.cross_pami,
+        innovation_ami=(
+            float(signal.innovation_ami[index]) if signal.innovation_ami is not None else None
+        ),
+        significant_cross_ami=significant,
+        significant_innovation=bool(signal.significant_innovation[index]),
+        retention=(
+            row.cross_pami / row.cross_ami if needs_removal and not too_few and counts else None
+        ),
+        too_few_observations=too_few,
+    )
 
 
 __all__ = ["run_input_screen"]

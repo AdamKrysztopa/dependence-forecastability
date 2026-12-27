@@ -71,7 +71,7 @@ result = run_input_screen(
 
 Key returned objects:
 
-- `result.rows[*]`: verdict, reason code, cautions, legal and blocked lags, peak lag, cross-AMI, cross-pAMI, retention, and per-lag evidence
+- `result.rows[*]`: verdict, reason code, cautions, legal and blocked lags, peak lag, cross-AMI, cross-pAMI, the highest retention and its lag, and per-lag evidence
 - `result.drivers("use", "use_with_caution")`: names of the drivers with these verdicts
 - `result.demand_pattern`: demand class of the target
 - `result.significance`: how significance was decided

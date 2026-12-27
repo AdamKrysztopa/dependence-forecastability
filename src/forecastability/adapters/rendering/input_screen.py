@@ -34,9 +34,11 @@ _REASONS: dict[ScreenReason, str] = {
         "Adds to the target's history, but production uses a forecast of the driver"
     ),
     "target_history_not_conditioned": (
-        "Significant, but the target's history could not be removed at the peak"
+        "Significant, but there are too few observations to remove the target's history"
     ),
     "holds_beyond_target_history": "Adds to the target's own history",
+    "signal_beyond_target_history": "Explains part of what the target's own history does not",
+    "no_history_in_between": "Significant at a lag with no target history in between",
     "weak_beyond_target_history": "Adds little to the target's own history",
     "redundant_with_target_history": "Repeats the target's own history",
     "intermittent_target": "Signal found, but the estimates are unreliable for this target",
@@ -47,10 +49,10 @@ _CAUTIONS: dict[ScreenCaution, str] = {
     "conditioning_spans_forecast_gap": (
         "Part of the removed history is not known when the forecast is made"
     ),
-    "retained_at_another_lag": (
-        "Another significant lag keeps its signal; check the per-lag evidence"
+    "possible_copy_of_target": (
+        "Could be a copy of the target: the signal rests on lag 1, where no history can be removed"
     ),
-    "few_observations_per_lag": "Too few observations to remove the history up to the peak lag",
+    "few_observations_per_lag": "Too few observations to remove the history at a significant lag",
 }
 
 _ROLES: dict[DriverRole, str] = {
@@ -88,8 +90,9 @@ def render_input_screen_markdown(result: InputScreenResult) -> str:
         f"Significance: {significance.alpha:g} {tested}, from "
         f"{significance.n_surrogates} surrogates.",
         "",
-        "Retention is the share of the peak signal left after linearly removing the target's own "
-        "history. It is a heuristic, not a gain in forecast accuracy.",
+        "Retention is the largest share of the signal, over the significant lags, left after "
+        "linearly removing the target's own history. It is a heuristic, not a gain in forecast "
+        "accuracy.",
     ]
     if result.demand_pattern.is_intermittent:
         lines += [
@@ -118,7 +121,7 @@ def _markdown_row(row: DriverScreenRow) -> str:
         _lag_range(row.legal_lags),
         "–" if row.peak_lag is None else str(row.peak_lag),
         "–" if row.cross_ami is None else f"{row.cross_ami:.3f}",
-        "–" if row.retention is None else f"{row.retention:.0%}",
+        "–" if row.retention is None else f"{row.retention:.0%} at lag {row.retention_lag}",
         _VERDICTS[row.verdict],
         _REASONS[row.reason],
     )

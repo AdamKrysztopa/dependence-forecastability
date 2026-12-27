@@ -42,16 +42,17 @@ if __name__ == "__main__":
 
 | Driver | Available | Legal lags | Peak lag | Cross-AMI | Retention | Verdict | Reason |
 | --- | --- | --- | ---: | ---: | ---: | --- | --- |
-| filters_invoiced | Past values | 7–21 | 7 | 0.102 | 0% | Exclude | Repeats the target's own history |
+| filters_invoiced | Past values | 7–21 | 7 | 0.102 | 0% at lag 7 | Exclude | Repeats the target's own history |
 | service_visits_booked | Known in advance | 0–21 | 0 | 0.070 | – | Use | Known in advance, with a significant signal |
-| units_commissioned | Published late (3) | 10–21 | 12 | 0.063 | 91% | Use | Adds to the target's own history |
+| units_commissioned | Published late (3) | 10–21 | 12 | 0.063 | 91% at lag 12 | Use | Adds to the target's own history |
 
 Invoices correlate with demand at 0.98 and still add nothing: a forecast made
 seven days ahead already has the older demand they repeat. For each driver the
 screen checks which lags are known when the forecast is made and whether the
 signal is significant. For a driver that is not known in advance, it also
-measures how much of the signal is left after the target's own history. It is a
-pre-modeling screen, not a back-test, and it does not establish cause. See
+measures how much of the signal is left after the target's own history, at any
+significant lag. It is a pre-modeling screen, not a back-test, and it does not
+establish cause. See
 [Screen candidate drivers](docs/how-to/screen_candidate_drivers.md).
 
 It is **not another forecasting library**.  
