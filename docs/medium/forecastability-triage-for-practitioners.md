@@ -7,7 +7,7 @@
 > (pass `estimator='ksg1_sklearn'` to reproduce v0.4.3 numerics),
 > `compute_transfer_entropy` has been removed in favour of
 > `compute_transfer_entropy_ksg` and `compute_predictive_information_gain`,
-> significance correction now defaults to Romano-Wolf FWER, and
+> the correction service now defaults to Romano-Wolf FWER, and
 > `signal_to_noise` has been renamed to `informative_mass_fraction`.
 > See the full migration guide:
 > [`docs/migration/v0.4.x_to_v0.5.0.md`](../migration/v0.4.x_to_v0.5.0.md).

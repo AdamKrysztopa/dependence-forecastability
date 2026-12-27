@@ -70,6 +70,10 @@ implies specific assumptions.
 - **Minimum surrogate count.** At least `n_surrogates = 99` is required for a valid
   two-sided 95% band. Fewer than 99 surrogates are not sufficient and must not be
   used as a significance threshold.
+- **Each lag is tested alone.** By default `run_triage` does not correct for the
+  number of lags. About 2.5% of lags without signal clear the band. Set
+  `significance_correction="romano_wolf"` for a family-wise decision. See the
+  [estimator notes](../reference/estimator_notes.md).
 - **Unavailability vs absence.** "Significance not assessed" is different from
   "surrogates were computed and no lags cleared the band." Use
   `compute_surrogates` to distinguish those states. Only interpret

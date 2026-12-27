@@ -97,6 +97,8 @@ Surrogate significance uses phase-randomized surrogates and two-sided 95% quanti
 Interpretation rule:
 - Use upper-band crossings to detect non-null dependence.
 - Lower band is near zero for MI and usually not operationally informative.
+- Each lag is tested alone unless `significance_correction` is set. See the
+  [estimator notes](../reference/estimator_notes.md).
 
 ## Rolling-origin invariants
 

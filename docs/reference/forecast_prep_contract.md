@@ -171,6 +171,26 @@ $$L_{\text{past}}(c) = \{k : \exists\, r \in \texttt{LaggedExogBundle.selected\_
 
 ---
 
+### Availability
+
+A selected lag must also be known when the forecast is made. State when each
+driver becomes known, and the builder enforces $k \ge H + \delta$ for horizon $H$
+and publication delay $\delta$:
+
+- `input_screen=` exports the drivers that `run_input_screen` cleared, at their
+  significant legal lags. The others are listed as rejected, with the reason.
+- `availability=` with a `horizon` drops lags of a `lagged_exog_bundle` or a
+  `lag_aware_result` that are not known in time. A driver left without a lag is
+  rejected.
+- A source that already declares availability sets the horizon. A different
+  `horizon`, or a `known_future_drivers` entry that contradicts it, raises
+  `ValueError`.
+
+Without availability the builder cannot check this, and the lags are exported as
+selected.
+
+---
+
 ## Future-covariate lag predicate
 
 For each driver $c \in \mathcal{X}_{\text{future-cov}}$, the contract carries a
@@ -409,8 +429,8 @@ from forecastability import (
     forecast_prep_contract_to_markdown,
 )
 
-bundle = build_forecast_prep_contract(triage_result, horizon=12)
-md = forecast_prep_contract_to_markdown(bundle.contract)
+contract = build_forecast_prep_contract(triage_result, horizon=12)
+md = forecast_prep_contract_to_markdown(contract)
 print(md)
 ```
 
@@ -422,8 +442,8 @@ from forecastability import (
     forecast_prep_contract_to_lag_table,
 )
 
-bundle = build_forecast_prep_contract(triage_result, horizon=12)
-rows = forecast_prep_contract_to_lag_table(bundle.contract)
+contract = build_forecast_prep_contract(triage_result, horizon=12)
+rows = forecast_prep_contract_to_lag_table(contract)
 for row in rows:
     print(row)
 ```
@@ -433,8 +453,7 @@ for row in rows:
 ```python
 from forecastability import build_forecast_prep_contract
 
-bundle = build_forecast_prep_contract(triage_result, horizon=12)
-contract = bundle.contract
+contract = build_forecast_prep_contract(triage_result, horizon=12)
 
 # Dict
 data = contract.model_dump()

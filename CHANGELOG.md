@@ -9,6 +9,42 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+> **v0.6.0 — Demand-ready triage.** Decide which drivers a forecasting model
+> should see, using only lags that are known when the forecast is made. See the
+> [migration guide](docs/migration/v0.5.x_to_v0.6.0.md).
+
+### Added
+
+- **`run_input_screen`** screens candidate drivers for a forecast horizon in one call. Each driver gets a verdict (`use`, `use_with_caution`, `borderline`, `exclude`), a reason code, and the evidence per lag. The result renders as a Markdown table or a figure, and `build_forecast_prep_contract(input_screen=...)` exports the cleared drivers.
+- **`DriverAvailability`** states when a driver becomes known: `known_future`, `past_only`, `delayed` with a publication delay, or `forecast_proxy`. The screen, `run_lagged_exogenous_triage`, `LagAwareModMRMRConfig`, and `build_forecast_prep_contract` accept it and never select a lag that is not known at the forecast origin.
+- **`classify_demand_pattern`** reports smooth, erratic, intermittent, or lumpy demand (Syntetos–Boylan–Croston). The readiness report and the routing now warn about intermittent and lumpy series, for which the estimators are unreliable.
+- **`TriageRequest.significance_correction`** selects per-lag, Romano–Wolf, Benjamini–Hochberg, or Benjamini–Yekutieli decisions. `TriageResult.significance` records what was used, and `ForecastabilityProfile.significant_horizons` lists the horizons above their own band.
+- **`TriageRequest.n_jobs`** sets the number of surrogate workers. It never changes a result.
+- **`generate_demand_driver_panel`** builds a synthetic demand panel with seven drivers and a known right answer for each.
+- **Python 3.13 and 3.14** are supported.
+- New pages: [Screen candidate drivers](docs/how-to/screen_candidate_drivers.md) and [Estimator notes](docs/reference/estimator_notes.md). New example: `examples/input_screen/screen_demand_drivers.py`.
+
+### Changed
+
+- **One default result changes.** For a series with fewer than 10% distinct values, the AMI bands now score the surrogates with the same Gaussian-copula estimator as the series. Before, the two used different estimators and the comparison was not valid. All other default results are identical to v0.5.1.
+- Intermittent and lumpy series get an additional readiness warning, planning note, and routing caution.
+- Surrogate workers use joblib's loky backend instead of a process pool. A script without an `if __name__ == "__main__"` guard now works. With 99 surrogates on the reference series, the old pool took 4.5 s, loky 2.1–2.4 s, serial 5.4 s, and four threads 1.8 s; with 999, the pool took 10.5 s, loky 8.6 s, and threads 17.1 s.
+- The reference triage (1000 points, 24 lags, 99 surrogates) takes 3.2 s instead of 4.9 s, about 1.5 times faster, with identical curves. `import forecastability` takes about half as long, because scikit-learn, matplotlib, and `scipy.stats` load on first use.
+- Settings hold API keys as `SecretStr`; read them with `.get_secret_value()`.
+- The HTTP API rejects requests above 10,000 observations, 200 lags, or 1,999 surrogates with status 422. The limits are settings.
+- The deprecated import paths announced for removal in v0.6.0 stay until v0.7.0.
+
+### Fixed
+
+- The documentation said that `run_triage` corrects for multiple lags by default. It does not, and did not in v0.5.x: each lag is tested alone. The pages now say so.
+- A top-level `run_triage` call in a plain script failed on platforms that start workers with `spawn`.
+- The Tigramite adapters no longer change the global NumPy random state.
+- `joblib` and `threadpoolctl` are declared dependencies.
+- `bh` and `by` warn when there are too few surrogates to flag any single lag.
+- Release workflow: pinned actions, one build for PyPI and the GitHub release, and a dependency audit.
+
 ## [0.5.1] - 2026-06-18
 
 > **v0.5.1 — Hexagonal-migration hardening (internal structure only).**
@@ -55,10 +91,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   TE via Frenzel-Pompe KSG-CMI) and `compute_predictive_information_gain`
   (legacy residual-MI under an honest name).
 
-- **Significance correction defaults to Romano-Wolf FWER.**  The surrogate
-  band now applies step-down family-wise correction across lags by default
-  (`correction='romano_wolf'`).  Pass `correction='none'` to reproduce v0.4.3
-  per-lag uncorrected behaviour.
+- **Significance correction defaults to Romano-Wolf FWER** in
+  `SignificanceCorrectionService`, `compute_significance_bands_corrected`, and
+  the AMI information geometry.  Pass `correction='none'` to reproduce v0.4.3
+  per-lag uncorrected behaviour.  *(Corrected in v0.6.0: `run_triage` and
+  `compute_significance_bands` kept the per-lag bands.)*
 
 - **`n_surrogates` default raised from 99 to 999.**  Code relying on the old
   default runtime cost must now pass `n_surrogates=99` explicitly.  The

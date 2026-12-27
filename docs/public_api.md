@@ -5,7 +5,7 @@ A deterministic forecastability triage toolkit with AMI as the paper-aligned fou
 
 This repository is a deterministic forecastability triage toolkit for time series. When the task is time-series forecasting, do not jump directly to model fitting. Start with forecastability triage first: readiness, leakage risk, informative horizons, primary lags, seasonality structure, and covariate informativeness. Only then recommend downstream model families or framework-specific settings.
 
-_Last verified against the live repository on 2026-05-04._
+_Last verified against the live repository on 2026-12-27._
 
 This page lists the import roots and runtime entry points that are treated as the supported public surface of the live repository.
 
@@ -35,6 +35,8 @@ from forecastability import (
 | Category | Exports |
 | --- | --- |
 | Triage entry points | `run_triage`, `run_batch_triage`, `TriageRequest`, `TriageResult` |
+| Input screen | `run_input_screen`, `InputScreenResult`, `DriverScreenRow`, `DriverAvailability` |
+| Demand pattern and significance | `classify_demand_pattern`, `DemandPatternReport`, `SignificanceProvenance` |
 | Extended forecastability entry points | `run_extended_forecastability_analysis`, `ExtendedForecastabilityAnalysisResult`, `ExtendedForecastabilityFingerprint`, `ExtendedForecastabilityProfile` |
 | Covariant entry points | `run_covariant_analysis`, `CovariantAnalysisBundle`, `CovariantSummaryRow`, `TransferEntropyResult`, `GcmiResult`, `CausalGraphResult`, `PcmciAmiResult`, `Phase0MiScore`, `LaggedExogBundle`, `LaggedExogProfileRow`, `LaggedExogSelectionRow`, `LagRoleLabel`, `TensorRoleLabel`, `LagSelectorLabel`, `LagSignificanceSource` |
 | Fingerprint entry points | `run_forecastability_fingerprint`, `run_batch_forecastability_workbench`, `run_ami_geometry_csv_batch`, `FingerprintBundle`, `ForecastabilityFingerprint`, `AmiInformationGeometry`, `AmiGeometryCurvePoint`, `BatchForecastabilityWorkbenchResult`, `ForecastingNextStepPlan`, `CsvGeometryBatchItem`, `CsvGeometryBatchResult` |
@@ -44,8 +46,40 @@ from forecastability import (
 | Lag-Aware ModMRMR surface | `run_lag_aware_mod_mrmr`, `LagAwareModMRMRConfig`, `LagAwareModMRMRResult`, `ForecastSafeLagCandidate`, `SelectedLagAwareFeature`, `RejectedLagAwareFeature`, `BlockedLagAwareFeature`, `PairwiseScorerSpec`, `ScorerDiagnostics`, `KnownFutureProvenance`, `LagLegalityLabel`, `NormalizationStrategy`, `SignificanceMethod`, `RejectionReason` |
 | Diagnostic and result models | `ForecastabilityProfile`, `PredictiveInfoLearningCurve`, `SpectralPredictabilityResult`, `SpectralForecastabilityResult`, `OrdinalComplexityResult`, `ClassicalStructureResult`, `MemoryStructureResult`, `InterpretationResult`, `Diagnostics`, `MetricCurve`, `CanonicalExampleResult`, `CanonicalSummary`, `SeriesEvaluationResult`, `ForecastResult`, `BackendComparisonResult`, `ExogenousBenchmarkResult`, `RobustnessStudyResult`, `SampleSizeStressResult` |
 | Config models | `BenchmarkDataConfig`, `CMIConfig`, `ExogenousBenchmarkConfig`, `MetricConfig`, `ModelConfig`, `OutputConfig`, `RobustnessStudyConfig`, `RollingOriginConfig`, `SensitivityConfig`, `UncertaintyConfig` |
-| Dataset helpers | `generate_ar1`, `generate_white_noise`, `ar1_theoretical_ami`, `generate_lagged_exog_panel`, `generate_known_future_calendar_pair`, `generate_contemporaneous_only_pair` |
+| Dataset helpers | `generate_ar1`, `generate_white_noise`, `ar1_theoretical_ami`, `generate_demand_driver_panel`, `generate_lagged_exog_panel`, `generate_known_future_calendar_pair`, `generate_contemporaneous_only_pair` |
 | Registry and validation helpers | `DependenceScorer`, `ScorerInfo`, `ScorerRegistry`, `default_registry`, `validate_time_series` |
+
+## Input Screen Surface (v0.6.0+)
+
+Use `run_input_screen` to decide which candidate drivers a model for a given
+horizon should see. Every driver needs a `DriverAvailability` entry.
+
+```python
+from forecastability import DriverAvailability, generate_demand_driver_panel, run_input_screen
+
+panel, truth = generate_demand_driver_panel(random_state=42)
+result = run_input_screen(
+    panel["filter_demand"].to_numpy(),
+    {"units_commissioned": panel["units_commissioned"].to_numpy()},
+    horizon=7,
+    availability={
+        "units_commissioned": DriverAvailability(role="delayed", publication_delay=3)
+    },
+    max_lag=21,
+)
+```
+
+Key returned objects:
+
+- `result.rows[*]`: verdict, reason code, cautions, legal and blocked lags, peak lag, cross-AMI, cross-pAMI, retention, and per-lag evidence
+- `result.drivers("use", "use_with_caution")`: names of the drivers with these verdicts
+- `result.demand_pattern`: demand class of the target
+- `result.significance`: how significance was decided
+- `result.to_markdown()`: the verdict table
+
+The same `DriverAvailability` mapping is accepted by `run_lagged_exogenous_triage(horizon=..., availability=...)`, `LagAwareModMRMRConfig(availability=...)`, and `build_forecast_prep_contract(availability=...)`.
+
+The screen measures association and redundancy. It is not a back-test and does not establish cause. See [how-to/screen_candidate_drivers.md](how-to/screen_candidate_drivers.md) and [reference/estimator_notes.md](reference/estimator_notes.md).
 
 ## Extended Forecastability Surface
 

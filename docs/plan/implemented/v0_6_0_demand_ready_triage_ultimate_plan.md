@@ -5,26 +5,26 @@
 **Plan type:** Actionable release plan — a one-call driver screen, availability-aware lags, a demand-pattern diagnostic, and a worked example
 **Audience:** Maintainer, reviewer, statistician reviewer, Jr. developer
 **Target release:** `0.6.0` — headline minor release; standalone
-**Current released version:** `0.5.1`
-**Branch:** `feat/v0.6.0-demand-ready-triage`
-**Status:** Draft
+**Current released version:** `0.6.0`
+**Branch:** `release/next-paper-celebration`
+**Status:** Implemented; publication awaits maintainer approval (Phase 6, step 9)
 **Last reviewed:** 2026-12-27
 
 > [!IMPORTANT]
 > **Scope (binding).** This release ships: `run_input_screen`, a one-call screen that returns a verdict per candidate driver; a typed driver-availability model honoured across the lag-selection surfaces; a demand-pattern diagnostic; an explicit significance contract for `run_triage`; a synthetic demand-panel generator with known ground truth; a worked example and an estimator notes page; Python 3.13 and 3.14 support; a lighter import and a faster surrogate path; and routine maintenance of the runtime, adapters, and release chain.
 >
 > It does **not** ship: any change to default numeric output; new estimators beyond the opt-in stretch items; benchmark studies; any forecasting-framework dependency; any file, dataset, figure, number, or wording from unpublished manuscripts.
-> Driver document: [aux_documents/developer_instruction_repo_scope.md](../plan/aux_documents/developer_instruction_repo_scope.md).
+> Driver document: [aux_documents/developer_instruction_repo_scope.md](../aux_documents/developer_instruction_repo_scope.md).
 
 > [!NOTE]
 > **Cross-release ordering.** Standalone. It consumes the acyclic layer graph from v0.5.1 and the correction service from v0.5.0. It bequeaths to v0.7.0 the decision on two defaults that this release only makes explicit and opt-in: family-wise correction in `run_triage`, and the per-lag horizon rule in the profile.
 
 **Companion refs:**
 
-- [v0.5.1 — Finish the Hexagonal Migration](implemented/v0_5_1_finish_hex_migration_plan.md) — shipped before
-- [v0.5.0 — Review-Driven Hardening Plan](implemented/v0_5_0_review_hardening_ultimate_plan.md) — introduced `SignificanceCorrectionService`
-- [planning_template.md](planning_template.md) — section ordering
-- [acceptance_criteria.md](acceptance_criteria.md) — non-negotiable invariants
+- [v0.5.1 — Finish the Hexagonal Migration](v0_5_1_finish_hex_migration_plan.md) — shipped before
+- [v0.5.0 — Review-Driven Hardening Plan](v0_5_0_review_hardening_ultimate_plan.md) — introduced `SignificanceCorrectionService`
+- [planning_template.md](../planning_template.md) — section ordering
+- [acceptance_criteria.md](../acceptance_criteria.md) — non-negotiable invariants
 
 **Builds on:**
 
@@ -82,25 +82,36 @@ This release makes the screen a first-class, typed, one-call surface, gives it a
 
 | ID | Feature | Phase | Priority | Status |
 | --- | --- | --- | --- | --- |
-| DRT-F00 | Typed contracts: `DriverAvailability`, `DriverScreenRow`, `InputScreenResult`, `DemandPatternReport`, `SignificanceProvenance` | 0 | P0 | Not started |
-| DRT-F01 | Availability service: legal lags from role, horizon, and publication delay | 1 | P0 | Not started |
-| DRT-F02 | `run_input_screen` use case and verdict service | 1 | P0 | Not started |
-| DRT-F03 | Availability honoured by `run_lagged_exogenous_triage`, `build_forecast_prep_contract`, `LagAwareModMRMRConfig` | 1 | P0 | Not started |
-| DRT-F04 | Demand-pattern diagnostic in readiness and routing | 1 | P0 | Not started |
-| DRT-F05 | Significance contract: `significance_correction`, provenance, `significant_horizons` | 1 | P0 | Not started |
-| DRT-F06 | Safe default call: `n_jobs` on `TriageRequest`, start-method-independent execution | 1 | P0 | Not started |
-| DRT-F07 | `generate_demand_driver_panel`: synthetic panel with ground-truth verdicts | 1 | P0 | Not started |
-| DRT-F08 | Screen rendering: Markdown table and one figure | 2 | P0 | Not started |
-| DRT-F09 | Worked example, how-to page, estimator notes page | 3 | P0 | Not started |
-| DRT-F10 | Tests and regression fixtures | 4 | P0 | Not started |
-| DRT-F11 | Python 3.13 and 3.14 support | 5 | P0 | Not started |
-| DRT-F12 | Lazy heavy imports | 1 | P1 | Not started |
-| DRT-F13 | Surrogate-band throughput | 1 | P1 | Not started |
-| DRT-F14 | Fixes: same-estimator null, adapters, packaging, CI and publish chain, gates | 2, 5 | P0 | Not started |
-| DRT-F15 | Docs and release engineering | 6 | P0 | Not started |
-| DRT-F16 | Stretch, opt-in: IAAFT surrogates; ARCH-LM volatility flag | 1 | P2 | Not started |
+| DRT-F00 | Typed contracts: `DriverAvailability`, `DriverScreenRow`, `InputScreenResult`, `DemandPatternReport`, `SignificanceProvenance` | 0 | P0 | Done |
+| DRT-F01 | Availability service: legal lags from role, horizon, and publication delay | 1 | P0 | Done |
+| DRT-F02 | `run_input_screen` use case and verdict service | 1 | P0 | Done |
+| DRT-F03 | Availability honoured by `run_lagged_exogenous_triage`, `build_forecast_prep_contract`, `LagAwareModMRMRConfig` | 1 | P0 | Done |
+| DRT-F04 | Demand-pattern diagnostic in readiness and routing | 1 | P0 | Done |
+| DRT-F05 | Significance contract: `significance_correction`, provenance, `significant_horizons` | 1 | P0 | Done |
+| DRT-F06 | Safe default call: `n_jobs` on `TriageRequest`, start-method-independent execution | 1 | P0 | Done |
+| DRT-F07 | `generate_demand_driver_panel`: synthetic panel with ground-truth verdicts | 1 | P0 | Done |
+| DRT-F08 | Screen rendering: Markdown table and one figure | 2 | P0 | Done |
+| DRT-F09 | Worked example, how-to page, estimator notes page | 3 | P0 | Done |
+| DRT-F10 | Tests and regression fixtures | 4 | P0 | Done |
+| DRT-F11 | Python 3.13 and 3.14 support | 5 | P0 | Done |
+| DRT-F12 | Lazy heavy imports | 1 | P1 | Done |
+| DRT-F13 | Surrogate-band throughput | 1 | P1 | Done |
+| DRT-F14 | Fixes: same-estimator null, adapters, packaging, CI and publish chain, gates | 2, 5 | P0 | Done |
+| DRT-F15 | Docs and release engineering | 6 | P0 | Done |
+| DRT-F16 | Stretch, opt-in: IAAFT surrogates; ARCH-LM volatility flag | 1 | P2 | Cut; not started |
 
 **Order of work.** Fixes land first: DRT-F06, DRT-F05, DRT-F14, and DRT-F11, each preceded by its failing test. The new tools (DRT-F00–F04, F07–F10) build on the fixed base. P1 follows. P2 starts only when every P0 and P1 item is green.
+
+### Deviations from the plan
+
+Decided during implementation, each with its reason:
+
+- **Significance over legal lags.** The screen uses a one-sided Romano–Wolf decision over the legal lags of each driver. The per-lag band of section 2.2 flagged 36–41% of unrelated autoregressive pairs; this decision flagged 1 of 60 at `alpha = 0.01`. `significance_correction="none"` gives the per-lag rule.
+- **Retention that cannot be measured.** At a peak lag of 1 there is no history to remove, and below 10 observations per removed lag the regression also removes genuine signal. The verdict is then `use_with_caution` with the reason `target_history_not_conditioned`.
+- **Intermittent and lumpy targets** cap the verdict at `use_with_caution`.
+- **Known-future drivers** are tested from lag 0, not lag 1, because a booking or a holiday usually acts on its own day.
+- **One call per driver**, so a verdict does not depend on which other candidates are screened.
+- **Retention stays at the peak lag**, as planned. With a strongly autoregressive target, noise can move the peak one lag past the true effect, and a genuine driver then looks redundant. The caution `retained_at_another_lag` marks this case.
 
 ### Baseline observations
 
