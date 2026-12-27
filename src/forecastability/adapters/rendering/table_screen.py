@@ -50,8 +50,8 @@ _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
         "Choose another column or add more history."
     ),
     ("constant_column", "driver"): (
-        '"{column}" has one value in every row the forecast could use, so it can’t explain any '
-        "changes. Leave it out or add more history."
+        '"{column}" repeats one value in every row the forecast could use. It can’t explain '
+        "any changes. Leave it out or add more history."
     ),
     ("length_mismatch", "target"): (
         '"{column}" has {count} rows and the longest column has {requested}. Make all columns '
@@ -69,8 +69,8 @@ _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
         'Removing the steady trend from "{column}" leaves no variation to test.'
     ),
     ("inseparable_values", "target"): (
-        'The numbers in "{column}" are too large or too close to zero for the screen to separate '
-        "repeated values. Change the unit of this column and screen the table again."
+        'The screen can’t separate repeated values in "{column}" because the numbers are too '
+        "large or too close to zero. Change the units in this column and screen the table again."
     ),
     ("history_too_short", "target"): (
         "Your table has {count} rows. These settings require at least {requested}. "
