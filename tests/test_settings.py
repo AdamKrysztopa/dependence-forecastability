@@ -67,3 +67,15 @@ def test_getter_methods_return_correct_values() -> None:
     assert settings.get_triage_default_significance_mode() == "surrogate"
     assert settings.get_mcp_host() == "localhost"
     assert settings.get_mcp_port() == 1234
+
+
+def test_api_keys_are_masked() -> None:
+    settings = _make_settings(
+        context7="ctx-secret",
+        openai_api_key="sk-secret",
+        anthropic_api_key="ant-secret",
+        xai_api_key="xai-secret",
+    )
+    assert "secret'" not in repr(settings)
+    assert "sk-secret" not in repr(settings) + settings.model_dump_json()
+    assert settings.get_anthropic_api_key() == "ant-secret"

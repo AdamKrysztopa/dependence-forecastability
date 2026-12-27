@@ -19,6 +19,7 @@ import numpy as np
 from forecastability.adapters._tigramite_shared import (
     _DIRECTED_LINKS,
     _check_tigramite_available,
+    seeded_global_rng,
 )
 from forecastability.diagnostics.cmi import compute_conditional_mi_with_backend
 from forecastability.utils.types import (
@@ -241,15 +242,15 @@ def _run_pcmci_plus(
     pcmci_module = importlib.import_module("tigramite.pcmci")
     pcmci_cls = pcmci_module.PCMCI
 
-    np.random.seed(random_state)  # noqa: NPY002
-    dataframe = pp.DataFrame(data.astype(float, copy=False), var_names=var_names)
-    pcmci = pcmci_cls(dataframe=dataframe, cond_ind_test=ci_test, verbosity=verbosity)
-    results: dict[str, object] = pcmci.run_pcmciplus(
-        tau_min=0,
-        tau_max=max_lag,
-        pc_alpha=alpha,
-        link_assumptions=link_assumptions,
-    )
+    with seeded_global_rng(random_state):
+        dataframe = pp.DataFrame(data.astype(float, copy=False), var_names=var_names)
+        pcmci = pcmci_cls(dataframe=dataframe, cond_ind_test=ci_test, verbosity=verbosity)
+        results: dict[str, object] = pcmci.run_pcmciplus(
+            tau_min=0,
+            tau_max=max_lag,
+            pc_alpha=alpha,
+            link_assumptions=link_assumptions,
+        )
     return results
 
 

@@ -374,9 +374,7 @@ def test_knn_cmi_shuffle_null_is_bit_identical_under_fixed_seed(scheme: str) -> 
             shuffle_scheme=scheme,
         )
         observed = test.get_dependence_measure(array, xyz)
-        p_value, null = test.get_shuffle_significance(
-            array, xyz, observed, return_null_dist=True
-        )
+        p_value, null = test.get_shuffle_significance(array, xyz, observed, return_null_dist=True)
         return float(p_value), np.asarray(null)
 
     p_first, null_first = _run()
@@ -433,9 +431,7 @@ def test_knn_cmi_shuffle_null_matches_pre_refactor_baseline() -> None:
             shuffle_scheme=scheme,
         )
         observed = test.get_dependence_measure(array, xyz)
-        p_value, null = test.get_shuffle_significance(
-            array, xyz, observed, return_null_dist=True
-        )
+        p_value, null = test.get_shuffle_significance(array, xyz, observed, return_null_dist=True)
         null_arr = np.asarray(null)
         # Sorted by construction (return_null_dist=True returns np.sort(null_dist)).
         assert null_arr.shape == (199,)

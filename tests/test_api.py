@@ -19,6 +19,7 @@ from forecastability.adapters.api import (
     _build_triage_response,
     app,
 )
+from forecastability.adapters.settings import InfraSettings
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -198,6 +199,26 @@ class TestTriageEndpointValidation:
         assert resp.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "oversize",
+    [
+        {"series": [0.0] * 10_001},
+        {"series": [0.0, 1.0], "exog": [0.0] * 10_001},
+        {"series": [0.0, 1.0], "max_lag": 201},
+        {"series": [0.0, 1.0], "n_surrogates": 2_000},
+    ],
+)
+def test_oversize_request_returns_422(client: TestClient, oversize: dict[str, object]) -> None:
+    response = client.post("/triage", json=oversize)
+    assert response.status_code == 422
+    assert "server limit" in response.text
+
+
+def test_limits_come_from_settings(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTP_MAX_LAG", "5")
+    assert client.post("/triage", json={"series": [0.0], "max_lag": 6}).status_code == 422
+
+
 # ---------------------------------------------------------------------------
 # TriageHTTPRequest model validation (unit-level)
 # ---------------------------------------------------------------------------
@@ -271,7 +292,7 @@ class TestTriageStreamEndpoint:
         assert app is not None, "FastAPI app is None — fastapi not installed"
         with patch(
             "forecastability.adapters.api.InfraSettings",
-            return_value=type("_MockSettings", (), {"triage_enable_streaming": True})(),
+            return_value=InfraSettings(triage_enable_streaming=True),
         ):
             yield TestClient(app)
 
@@ -281,7 +302,7 @@ class TestTriageStreamEndpoint:
 
         with patch(
             "forecastability.adapters.api.InfraSettings",
-            return_value=type("_MockSettings", (), {"triage_enable_streaming": False})(),
+            return_value=InfraSettings(triage_enable_streaming=False),
         ):
             resp = client.get(
                 "/triage/stream",

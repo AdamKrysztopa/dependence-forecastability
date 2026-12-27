@@ -14,6 +14,7 @@ import numpy as np
 from forecastability.adapters._tigramite_shared import (
     _DIRECTED_LINKS,
     _check_tigramite_available,
+    seeded_global_rng,
 )
 from forecastability.utils.types import CausalGraphResult
 
@@ -73,19 +74,14 @@ class TigramiteAdapter:
         if not (0.0 < alpha < 1.0):
             raise ValueError("alpha must be in (0, 1)")
 
-        # NOTE: tigramite uses the global NumPy legacy RNG internally.
-        # np.random.seed() is called here to ensure reproducibility.
-        # In parallel/concurrent usage, this global state mutation may
-        # cause non-deterministic results. Use single-threaded execution
-        # if exact reproducibility is required.
-        np.random.seed(random_state)
-        dataframe = pp.DataFrame(data.astype(float, copy=False), var_names=var_names)
-        pcmci = pcmci_cls(
-            dataframe=dataframe,
-            cond_ind_test=self._build_ci_test(),
-            verbosity=self._verbosity,
-        )
-        results = pcmci.run_pcmciplus(tau_min=0, tau_max=max_lag, pc_alpha=alpha)
+        with seeded_global_rng(random_state):
+            dataframe = pp.DataFrame(data.astype(float, copy=False), var_names=var_names)
+            pcmci = pcmci_cls(
+                dataframe=dataframe,
+                cond_ind_test=self._build_ci_test(),
+                verbosity=self._verbosity,
+            )
+            results = pcmci.run_pcmciplus(tau_min=0, tau_max=max_lag, pc_alpha=alpha)
 
         return self._map_results(
             results=results,
