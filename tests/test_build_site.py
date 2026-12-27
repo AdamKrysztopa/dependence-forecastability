@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -35,7 +37,7 @@ class _Workspace:
     output: Path
     wheel: Path
 
-    def build(self, *, offline: bool = False) -> dict[str, Any]:
+    def build(self, *, offline: bool = False, allow_untracked: bool = False) -> dict[str, Any]:
         return build_site.assemble_site(
             site_dir=self.site,
             output_dir=self.output,
@@ -44,6 +46,7 @@ class _Workspace:
             commit="0" * 40,
             dirty=False,
             offline=offline,
+            allow_untracked=allow_untracked,
         )
 
     def check(self) -> None:
@@ -84,6 +87,10 @@ def workspace(tmp_path: Path) -> _Workspace:
         cache_dir=tmp_path / "lock-cache",
         base_url=base_url,
         licence_urls={"LICENSE-runtime.txt": base_url + "LICENSE"},
+    )
+    subprocess.run(["git", "init", "--quiet"], cwd=site, check=True)
+    subprocess.run(
+        ["git", "add", "index.html", "js", build_site.RUNTIME_LOCK_NAME], cwd=site, check=True
     )
     wheel = tmp_path / _WHEEL_NAME
     _write_wheel(wheel, "dependence-forecastability", "9.8.7")
@@ -169,6 +176,54 @@ def test_check_detects_a_changed_file(workspace: _Workspace, name: str) -> None:
 
     (workspace.output / name).write_bytes(b"changed")
     with pytest.raises(build_site.SiteBuildError, match="Hash mismatch"):
+        workspace.check()
+
+
+def test_untracked_file_is_not_copied(
+    workspace: _Workspace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (workspace.site / "customer-repro.json").write_text("{}", encoding="utf-8")
+
+    info = workspace.build(allow_untracked=True)
+
+    assert not (workspace.output / "customer-repro.json").exists()
+    assert set(info["site_files"]) == {"index.html", "js/main.mjs", "runtime.lock.json"}
+    assert "customer-repro.json" in capsys.readouterr().err
+    workspace.check()
+
+
+def test_build_outside_git_needs_allow_untracked(workspace: _Workspace) -> None:
+    shutil.rmtree(workspace.site / ".git")
+
+    with pytest.raises(build_site.SiteBuildError, match="--allow-untracked"):
+        workspace.build()
+
+    info = workspace.build(allow_untracked=True)
+    assert set(info["site_files"]) == {"index.html", "js/main.mjs", "runtime.lock.json"}
+    workspace.check()
+
+
+@pytest.mark.parametrize("name", ["extra.txt", "js/.hidden", "pyodide/extra.whl", "wheels/b.whl"])
+def test_check_detects_an_extra_file(workspace: _Workspace, name: str) -> None:
+    workspace.build()
+    (workspace.output / name).write_text("stray", encoding="utf-8")
+
+    with pytest.raises(build_site.SiteBuildError, match=f"unexpected .*{name}"):
+        workspace.check()
+
+
+def test_check_detects_an_edited_page_file(workspace: _Workspace) -> None:
+    workspace.build()
+    published = workspace.output / "js" / "main.mjs"
+    original = published.read_bytes()
+
+    published.write_text("edited", encoding="utf-8")
+    with pytest.raises(build_site.SiteBuildError, match="Hash mismatch for js/main.mjs"):
+        workspace.check()
+
+    published.write_bytes(original)
+    (workspace.site / "js" / "main.mjs").write_text("edited", encoding="utf-8")
+    with pytest.raises(build_site.SiteBuildError, match="differs from its source file"):
         workspace.check()
 
 

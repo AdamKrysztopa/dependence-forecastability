@@ -8,18 +8,12 @@ on:
     branches:
       - main
     paths:
-      - "src/forecastability/use_cases/run_input_screen.py"
-      - "src/forecastability/services/tie_break_service.py"
-      - "src/forecastability/services/trend_removal_service.py"
-      - "src/forecastability/services/driver_signal_service.py"
-      - "src/forecastability/services/significance_correction_service.py"
-      - "src/forecastability/services/significance_service.py"
-      - "src/forecastability/services/screen_verdict_service.py"
-      - "src/forecastability/services/diagnostics/surrogates.py"
-      - "src/forecastability/metrics/**"
+      - "src/forecastability/**"
+      - "!src/forecastability/adapters/**"
       - "tests/test_input_screen_calibration.py"
       - "pyproject.toml"
       - "uv.lock"
+      - ".github/workflows/calibration.yml"
 
 concurrency:
   group: calibration-${{ github.workflow }}-${{ github.ref }}

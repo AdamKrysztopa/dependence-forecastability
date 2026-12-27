@@ -1,7 +1,8 @@
 """Assemble the deployable browser page with a pinned, verified Pyodide runtime.
 
-The output folder holds a copy of ``site/``, the pinned runtime under ``pyodide/``, the
-project wheel under ``wheels/``, ``build.json``, and the licences of everything redistributed.
+The output folder holds the git-tracked files of ``site/``, the pinned runtime under
+``pyodide/``, the project wheel under ``wheels/``, ``build.json``, and the licences of everything
+redistributed.
 
 Usage::
 
@@ -413,22 +414,79 @@ def _git(repo_root: Path, *arguments: str) -> str:
     return result.stdout.strip()
 
 
-def _copy_site_sources(site_dir: Path, staging: Path) -> None:
-    for source in sorted(site_dir.rglob("*")):
-        relative = source.relative_to(site_dir)
-        if any(part.startswith(".") for part in relative.parts):
-            continue
+def _in_git_checkout(folder: Path) -> bool:
+    try:
+        return _git(folder, "rev-parse", "--is-inside-work-tree") == "true"
+    except SiteBuildError:
+        return False
+
+
+def _require_checkout(folder: Path, *, allow_untracked: bool) -> bool:
+    """Return whether ``folder`` is in a git checkout; raise if it must be and is not."""
+    if _in_git_checkout(folder):
+        return True
+    if allow_untracked:
+        return False
+    raise SiteBuildError(
+        f"{folder} is not in a usable git checkout, so tracked page files cannot be told from "
+        "stray ones; pass --allow-untracked to publish every visible file in it"
+    )
+
+
+def _git_files(folder: Path, *options: str) -> set[str]:
+    return {name for name in _git(folder, "ls-files", "-z", *options).split("\0") if name}
+
+
+def list_site_sources(
+    site_dir: Path, *, allow_untracked: bool = False
+) -> tuple[list[str], list[str]]:
+    """List the page files to publish.
+
+    Args:
+        site_dir: Folder with the page sources.
+        allow_untracked: Outside a git checkout, accept every visible file. Inside a checkout
+            this has no effect: only tracked files are published.
+
+    Returns:
+        The files to publish and the untracked files left out, relative to ``site_dir``.
+
+    Raises:
+        SiteBuildError: If there is no git checkout and ``allow_untracked`` is false, or if git
+            tracks nothing in ``site_dir``.
+    """
+    if _require_checkout(site_dir, allow_untracked=allow_untracked):
+        tracked = _git_files(site_dir)
+        if not tracked:
+            raise SiteBuildError(f"git tracks no files in {site_dir}")
+        return sorted(tracked), sorted(_git_files(site_dir, "--others"))
+    visible = [
+        path.relative_to(site_dir)
+        for path in site_dir.rglob("*")
+        if path.is_symlink() or not path.is_dir()
+    ]
+    return sorted(
+        path.as_posix() for path in visible if not any(part.startswith(".") for part in path.parts)
+    ), []
+
+
+def _copy_site_sources(site_dir: Path, staging: Path, names: list[str]) -> dict[str, str]:
+    """Copy the named page files and return their SHA-256 by relative path."""
+    manifest: dict[str, str] = {}
+    for name in names:
+        source = site_dir / name
         if source.is_symlink():
-            raise SiteBuildError(f"site/{relative.as_posix()} is a symbolic link")
-        if relative.parts[0] in _GENERATED_NAMES:
-            raise SiteBuildError(f"site/{relative.as_posix()} collides with a generated name")
-        if source.is_dir():
-            continue
+            raise SiteBuildError(f"site/{name} is a symbolic link")
+        if name.split("/", 1)[0] in _GENERATED_NAMES:
+            raise SiteBuildError(f"site/{name} collides with a generated name")
+        if not source.is_file():
+            raise SiteBuildError(f"site/{name} is tracked by git but is not a file on disk")
         if source.suffix not in _PUBLISHABLE_SUFFIXES:
-            raise SiteBuildError(f"site/{relative.as_posix()} has an unexpected file type")
-        target = staging / relative
+            raise SiteBuildError(f"site/{name} has an unexpected file type")
+        target = staging / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+        manifest[name] = sha256_file(target)
+    return manifest
 
 
 def _wheel_licences(wheel: Path) -> list[tuple[str, str]]:
@@ -458,8 +516,8 @@ def render_notice(lock: RuntimeLock, runtime: dict[str, Path]) -> str:
     rule = "=" * 80
     parts = [
         "Third-party licences\n\n"
-        f"This site redistributes unmodified files of Pyodide {lock.pyodide_version}, which\n"
-        f"includes CPython {lock.python_version}, and the Python packages listed below.\n"
+        f"This site redistributes unmodified files from Pyodide {lock.pyodide_version}\n"
+        f"(including CPython {lock.python_version}) and the Python packages listed below.\n"
         f"Files: {lock.base_url}\n"
         f"Pyodide source: https://github.com/pyodide/pyodide/tree/{lock.pyodide_version}\n"
     ]
@@ -491,6 +549,7 @@ def assemble_site(
     commit: str,
     dirty: bool,
     offline: bool,
+    allow_untracked: bool = False,
 ) -> dict[str, Any]:
     """Assemble the deployable folder and replace the previous one.
 
@@ -502,6 +561,7 @@ def assemble_site(
         commit: Commit SHA recorded in ``build.json``.
         dirty: Whether the working tree had uncommitted changes.
         offline: Fail instead of downloading.
+        allow_untracked: Outside a git checkout, publish every visible page file.
 
     Returns:
         The content of ``build.json``.
@@ -517,6 +577,9 @@ def assemble_site(
         raise SiteBuildError("The cache folder and the output folder must not overlap")
 
     lock = load_runtime_lock(site_dir / RUNTIME_LOCK_NAME)
+    names, skipped = list_site_sources(site_dir, allow_untracked=allow_untracked)
+    if skipped:
+        print(f"skipped untracked files in {site_dir}: {', '.join(skipped)}", file=sys.stderr)
     version = read_wheel_version(wheel)
     runtime = fetch_runtime(lock, cache_dir, offline=offline)
 
@@ -526,7 +589,7 @@ def assemble_site(
         staging = Path(temporary) / "site"
         (staging / "pyodide").mkdir(parents=True)
         (staging / "wheels").mkdir()
-        _copy_site_sources(site_dir, staging)
+        site_files = _copy_site_sources(site_dir, staging, names)
         for item in lock.files:
             shutil.copyfile(runtime[item.name], staging / "pyodide" / item.name)
         published_wheel = staging / "wheels" / wheel.name
@@ -540,6 +603,7 @@ def assemble_site(
             "wheel_sha256": sha256_file(published_wheel),
             "pyodide_version": lock.pyodide_version,
             "built_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "site_files": site_files,
         }
         _write_json(staging / BUILD_INFO_NAME, info)
         check_site(staging, site_dir / RUNTIME_LOCK_NAME)
@@ -558,40 +622,56 @@ def check_site(output_dir: Path, lock_path: Path) -> None:
         SiteBuildError: If a file is missing, unexpected, or has the wrong content.
     """
     lock = load_runtime_lock(lock_path)
-    published_lock = output_dir / RUNTIME_LOCK_NAME
-    if not published_lock.is_file() or published_lock.read_bytes() != lock_path.read_bytes():
-        raise SiteBuildError(f"{RUNTIME_LOCK_NAME} in the site differs from the committed one")
+    info = _read_json(output_dir / BUILD_INFO_NAME)
+    site_files = info.get("site_files")
+    if not isinstance(site_files, dict) or RUNTIME_LOCK_NAME not in site_files:
+        raise SiteBuildError(f"{BUILD_INFO_NAME} has no usable site_files list; build again")
 
-    runtime_dir = output_dir / "pyodide"
-    present = {path.name for path in runtime_dir.glob("*")}
-    expected = {item.name for item in lock.files}
+    wheel_name = f"wheels/{info.get('wheel')}"
+    expected = {f"pyodide/{item.name}" for item in lock.files}
+    expected |= {*site_files, wheel_name, BUILD_INFO_NAME, NOTICE_NAME}
+    entries = [path for path in output_dir.rglob("*") if path.is_symlink() or not path.is_dir()]
+    present = {path.relative_to(output_dir).as_posix() for path in entries}
     if present != expected:
         raise SiteBuildError(
-            f"pyodide/ does not match the lock: missing {sorted(expected - present)}, "
-            f"unexpected {sorted(present - expected)}"
+            f"The site does not hold exactly the expected files: missing "
+            f"{sorted(expected - present)}, unexpected {sorted(present - expected)}"
         )
-    for item in lock.files:
-        _verify(runtime_dir / item.name, item)
-    _check_against_pyodide_lock(lock, runtime_dir / PYODIDE_LOCK_NAME)
+    links = sorted(path.name for path in entries if path.is_symlink())
+    if links:
+        raise SiteBuildError(f"The site contains symbolic links: {links}")
 
-    info = _read_json(output_dir / BUILD_INFO_NAME)
-    wheels = list((output_dir / "wheels").glob("*"))
-    if [path.name for path in wheels] != [info.get("wheel")]:
-        raise SiteBuildError(f"wheels/ does not hold exactly the wheel named in {BUILD_INFO_NAME}")
-    if sha256_file(wheels[0]) != info.get("wheel_sha256"):
-        raise SiteBuildError(f"Hash mismatch for {wheels[0].name} against {BUILD_INFO_NAME}")
-    if read_wheel_version(wheels[0]) != info.get("package_version"):
+    site_dir = lock_path.parent
+    if _in_git_checkout(site_dir):
+        changed = sorted(site_files.keys() ^ _git_files(site_dir))
+        if changed:
+            raise SiteBuildError(f"Published page files differ from those git tracks: {changed}")
+    for name, digest in site_files.items():
+        if sha256_file(output_dir / name) != digest:
+            raise SiteBuildError(f"Hash mismatch for {name} against {BUILD_INFO_NAME}")
+        source = site_dir / name
+        if not source.is_file() or sha256_file(source) != digest:
+            raise SiteBuildError(f"{name} in the site differs from its source file; build again")
+
+    for item in lock.files:
+        _verify(output_dir / "pyodide" / item.name, item)
+    _check_against_pyodide_lock(lock, output_dir / "pyodide" / PYODIDE_LOCK_NAME)
+
+    wheel = output_dir / wheel_name
+    if sha256_file(wheel) != info.get("wheel_sha256"):
+        raise SiteBuildError(f"Hash mismatch for {wheel.name} against {BUILD_INFO_NAME}")
+    if read_wheel_version(wheel) != info.get("package_version"):
         raise SiteBuildError(f"{BUILD_INFO_NAME}: package_version differs from the wheel")
     if info.get("pyodide_version") != lock.pyodide_version:
         raise SiteBuildError(f"{BUILD_INFO_NAME}: pyodide_version differs from the lock")
-    if not (output_dir / NOTICE_NAME).is_file():
-        raise SiteBuildError(f"{NOTICE_NAME} is missing")
 
 
 def _build(arguments: argparse.Namespace) -> None:
     started = time.monotonic()
-    commit = _git(REPO_ROOT, "rev-parse", "HEAD")
-    dirty = bool(_git(REPO_ROOT, "status", "--porcelain"))
+    commit, dirty = "unknown", True
+    if _require_checkout(REPO_ROOT, allow_untracked=arguments.allow_untracked):
+        commit = _git(REPO_ROOT, "rev-parse", "HEAD")
+        dirty = bool(_git(REPO_ROOT, "status", "--porcelain"))
     with tempfile.TemporaryDirectory(prefix="site-wheel-") as temporary:
         wheel = arguments.wheel or build_wheel(REPO_ROOT, Path(temporary))
         project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -606,6 +686,7 @@ def _build(arguments: argparse.Namespace) -> None:
             commit=commit,
             dirty=dirty,
             offline=arguments.offline,
+            allow_untracked=arguments.allow_untracked,
         )
     files = [path for path in arguments.output.rglob("*") if path.is_file()]
     size = sum(path.stat().st_size for path in files)
@@ -624,6 +705,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     mode.add_argument("--check", action="store_true", help="verify an existing build")
     parser.add_argument("--offline", action="store_true", help="fail instead of downloading")
     parser.add_argument("--wheel", type=Path, help="use this wheel instead of building one")
+    parser.add_argument(
+        "--allow-untracked",
+        action="store_true",
+        help="outside a git checkout, publish every visible file in site/",
+    )
     parser.add_argument("--site-dir", type=Path, default=REPO_ROOT / "site")
     parser.add_argument("--output", type=Path, default=REPO_ROOT / "outputs" / "site")
     parser.add_argument("--cache-dir", type=Path, default=REPO_ROOT / "outputs" / "pyodide-cache")
