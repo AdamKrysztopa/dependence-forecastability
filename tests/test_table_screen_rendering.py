@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from pathlib import Path
 
@@ -40,6 +41,7 @@ TARGET_ONLY = {
     "retention_not_measurable",
     "repeated_values",
     "zero_heavy_target",
+    "inseparable_values",
 }
 DRIVER_ONLY = {"no_lag_after_reduction"}
 
@@ -54,7 +56,7 @@ def table() -> pd.DataFrame:
             "units sold": np.round(level + 6 * booked),
             "booked": np.round(30 + 4 * booked, 2),
             QUOTED: (rng.random(N) < 0.3).astype(float),
-            "price": np.round(level / 10 + rng.normal(size=N), 2),
+            "price": level / 10 + rng.normal(size=N),
             "index": np.round(rng.normal(size=N), 3),
         }
     )
@@ -221,16 +223,32 @@ def test_python_call_reproduces_screen(
     assert screen.screen is not None
     if max_lag == 40:
         assert screen.screen.max_lag == 23, "the call must use the reduced value"
-    table.to_csv(tmp_path / "your_table.csv", index=False)
+    path = tmp_path / "screened_table.csv"
+    _write_like_the_page(table, path)
+    assert not pd.read_csv(path)["price"].equals(table["price"]), "needs a value it misreads"
     monkeypatch.chdir(tmp_path)
     call = present_table_screen(screen).python_call
     assert call is not None
-    assert "index" not in call.replace("index=", "")
+    assert "index" not in call
+    assert '# screened_table.csv is the file from the "Download the table as read"' in call
     namespace: dict[str, object] = {}
     exec(call, namespace)  # noqa: S102
     repeated = namespace["result"]
     assert isinstance(repeated, InputScreenResult)
+    assert repeated.rows == screen.screen.rows
     assert repeated == screen.screen
+
+
+def _write_like_the_page(table: pd.DataFrame, path: Path) -> None:
+    """Shortest text that reads back to the same float; whole numbers have no decimal point."""
+
+    def cell(value: float) -> str:
+        return "" if pd.isna(value) else repr(float(value)).removesuffix(".0")
+
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(table.columns)
+        writer.writerows([cell(value) for value in row] for row in table.to_numpy())
 
 
 def _only_booked(result: TableScreenResult, *, max_lag: int) -> TableScreenResult:
@@ -252,3 +270,14 @@ def _only_booked(result: TableScreenResult, *, max_lag: int) -> TableScreenResul
             max_lag=max_lag,
         )
     )
+
+
+def test_flat_driver_wording_names_the_usable_rows() -> None:
+    finding = InputCheckFinding(
+        code="constant_column",
+        scope="driver",
+        column="promo",
+        severity="blocking",
+        action="withheld_driver",
+    )
+    assert "one value in every row the forecast could use" in check_message(finding).text

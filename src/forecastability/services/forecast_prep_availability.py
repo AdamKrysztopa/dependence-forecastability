@@ -54,6 +54,12 @@ def map_input_screen_recommendations(
             )
         )
         notes.append(f"{role} covariate {row.driver}: lags {lags} ({row.reason})")
+    if input_screen.trend_removal is not None:
+        notes.append(
+            "driver lags were cleared on series with the slow trend removed (trailing mean over "
+            f"{input_screen.trend_removal.window} periods); give the model inputs prepared the "
+            "same way, or test the inputs again as the model will see them"
+        )
     return rows, notes
 
 

@@ -27,6 +27,7 @@ from forecastability.adapters.rendering.input_screen import (
     build_input_screen_figure,
 )
 from forecastability.domain.results.input_screen import ScreenCaution, ScreenReason
+from forecastability.domain.results.series_preparation import TrendRemovalProvenance
 from forecastability.services.tie_break_service import break_ties
 from forecastability.services.trend_removal_service import remove_slow_trend
 from forecastability.use_cases import run_input_screen as _public_use_case
@@ -510,3 +511,24 @@ def test_contract_exports_cleared_drivers_at_legal_lags(
 
     with pytest.raises(ValueError, match="disagrees with the covariate source"):
         build_forecast_prep_contract(triage, input_screen=result, horizon=14)
+
+
+def test_contract_says_that_lags_were_cleared_without_the_trend(
+    panel: tuple[pd.DataFrame, DemandPanelTruth], result: InputScreenResult
+) -> None:
+    triage = run_triage(
+        TriageRequest(series=panel[0]["filter_demand"].to_numpy()[:300], max_lag=10, n_jobs=1)
+    )
+    removal = TrendRemovalProvenance(
+        window=42, rows_dropped=41, target_operation="ratio", driver_operations=()
+    )
+    plain = build_forecast_prep_contract(triage, input_screen=result, add_calendar_features=False)
+    removed = build_forecast_prep_contract(
+        triage,
+        input_screen=result.model_copy(update={"trend_removal": removal}),
+        add_calendar_features=False,
+    )
+    (note,) = [item for item in removed.covariate_notes if item not in plain.covariate_notes]
+    assert "slow trend removed (trailing mean over 42 periods)" in note
+    assert "prepared the same way, or test the inputs again" in note
+    assert not any("trend" in item for item in plain.covariate_notes)

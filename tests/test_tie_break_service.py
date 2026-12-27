@@ -74,9 +74,26 @@ def test_provenance_describes_the_jitter() -> None:
         "share_repeated": 5 / 7,
         "half_width": 1.0,
         "random_state": 3,
+        "centred": False,
     }
 
 
 def test_constant_series_is_rejected() -> None:
     with pytest.raises(ValueError, match="constant"):
         break_ties(np.full(10, 0.1), random_state=42)
+
+
+def test_ties_near_a_large_level_are_separated_around_the_middle_value() -> None:
+    upper = float(np.nextafter(1e12, np.inf))
+    series = np.tile([1e12, upper], 60)
+    prepared, provenance = break_ties(series, random_state=7)
+    assert provenance is not None
+    assert provenance.centred
+    assert np.unique(prepared).size == series.size
+    u = np.random.default_rng(np.random.SeedSequence(7, spawn_key=(1,))).random(series.size)
+    np.testing.assert_array_equal(prepared, (series - upper) + provenance.half_width * (2 * u - 1))
+
+
+def test_values_that_cannot_be_separated_are_rejected() -> None:
+    with pytest.raises(ValueError, match="cannot be separated"):
+        break_ties(np.tile([0.0, 5e-324], 60), random_state=42)

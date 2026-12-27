@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Literal
 
 import numpy as np
@@ -46,3 +47,35 @@ def test_matches_pearson_on_raw_columns(trend_removal: Literal["none", "trailing
 
 def test_constant_column_has_no_correlation() -> None:
     assert pearson_correlation(np.full(5, 0.1), np.arange(5.0)) == 0.0
+
+
+def _former_arithmetic(a: np.ndarray, b: np.ndarray) -> float:
+    da = a - math.fsum(a.tolist()) / a.size
+    db = b - math.fsum(b.tolist()) / b.size
+    scale = math.sqrt(math.fsum((da * da).tolist())) * math.sqrt(math.fsum((db * db).tolist()))
+    return math.fsum((da * db).tolist()) / scale
+
+
+def test_ordinary_columns_keep_their_exact_bits() -> None:
+    rng = np.random.default_rng(0)
+    for _ in range(600):
+        n = int(rng.integers(20, 200))
+        common = rng.normal(size=n)
+        a, b = (
+            10.0 ** rng.uniform(-6, 9) * (rng.uniform(-50, 50) + common + rng.normal(size=n))
+            for _ in range(2)
+        )
+        assert pearson_correlation(a, b) == _former_arithmetic(a, b)
+
+
+def test_opposite_steps_of_one_float_do_not_cancel() -> None:
+    upper = float(np.nextafter(1e12, np.inf))
+    a, b = np.tile([1e12, upper], 60), np.tile([upper, 1e12], 60)
+    assert pearson_correlation(a, b) == pytest.approx(-1.0, abs=1e-12)
+    assert pearson_correlation(a, a) == pytest.approx(1.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_scale_of_a_column_does_not_matter(scale: float) -> None:
+    a, b = np.random.default_rng(1).normal(size=(2, 100))
+    assert pearson_correlation(a * scale, b) == pytest.approx(pearson_correlation(a, b), abs=1e-12)

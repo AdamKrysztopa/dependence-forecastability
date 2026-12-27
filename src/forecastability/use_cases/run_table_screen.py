@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 
 import numpy as np
@@ -32,11 +33,17 @@ def run_table_screen(request: TableScreenRequest, *, n_jobs: int = 1) -> TableSc
     """
     checks = check_table(request)
     settings = TableScreenSettings.model_validate(request.model_dump(exclude={"columns"}))
+    target = _to_array(request.target_column)
+    fingerprint = _fingerprint(target)
     if checks.effective_max_lag is None or not checks.runnable:
         return TableScreenResult(
-            status="refused", settings=settings, checks=checks, correlations=(), screen=None
+            status="refused",
+            settings=settings,
+            target_fingerprint=fingerprint,
+            checks=checks,
+            correlations=(),
+            screen=None,
         )
-    target = _to_array(request.target_column)
     drivers = {
         column.name: _to_array(column)
         for column in request.driver_columns
@@ -45,6 +52,7 @@ def run_table_screen(request: TableScreenRequest, *, n_jobs: int = 1) -> TableSc
     return TableScreenResult(
         status="screened",
         settings=settings,
+        target_fingerprint=fingerprint,
         checks=checks,
         correlations=tuple(
             DriverCorrelation(driver=name, same_period=pearson_correlation(values, target))
@@ -95,6 +103,7 @@ def combine_table_screens(parts: Sequence[TableScreenResult]) -> TableScreenResu
     return TableScreenResult(
         status="refused" if screen is None else "screened",
         settings=parts[0].settings.model_copy(update={"availability": availability}),
+        target_fingerprint=parts[0].target_fingerprint,
         checks=_combine_checks([part.checks for part in parts]),
         correlations=tuple(item for part in parts for item in part.correlations),
         screen=screen,
@@ -103,6 +112,13 @@ def combine_table_screens(parts: Sequence[TableScreenResult]) -> TableScreenResu
 
 def _to_array(column: TableColumn) -> np.ndarray:
     return np.array(column.values, dtype=float)
+
+
+def _fingerprint(target: np.ndarray) -> str:
+    # Little-endian on every platform; np.array turns a missing value into NaN.
+    return hashlib.sha256(
+        target.size.to_bytes(8, "little") + target.astype("<f8").tobytes()
+    ).hexdigest()
 
 
 def _require_same_run(parts: Sequence[TableScreenResult]) -> None:
@@ -117,6 +133,7 @@ def _require_same_run(parts: Sequence[TableScreenResult]) -> None:
         "tie-break": [screen.tie_break for screen in screens],
         "target trend removal": [_without_drivers(screen).trend_removal for screen in screens],
         "screen of the target": [_without_drivers(screen) for screen in screens],
+        "target values": [part.target_fingerprint for part in parts],
     }
     for label, values in shared.items():
         if any(value != values[0] for value in values):

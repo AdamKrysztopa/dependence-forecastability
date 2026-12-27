@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import struct
 from typing import Any, Literal
 
 import numpy as np
@@ -90,8 +92,11 @@ def test_request_validation() -> None:
         ),
         ({"availability": {}}, "at least 1"),
         ({"horizon": 0}, "horizon"),
+        ({"horizon": 401}, "horizon"),
         ({"max_lag": 0}, "max_lag"),
+        ({"max_lag": 401}, "max_lag"),
         ({"n_surrogates": 98}, "n_surrogates"),
+        ({"n_surrogates": 2000}, "n_surrogates"),
         ({"alpha": 0.005}, "alpha must be at least"),
         ({"random_state": -1}, "random_state"),
         ({"trend_removal": "centred_mean"}, "trend_removal"),
@@ -225,3 +230,50 @@ def test_result_rejects_a_verdict_without_a_usable_driver() -> None:
         TableScreenResult.model_validate(result.model_dump() | {"status": "refused"})
     with pytest.raises(ValidationError, match="one correlation per usable driver"):
         TableScreenResult.model_validate(result.model_dump() | {"correlations": ()})
+
+
+def _with_target(request: TableScreenRequest, values: np.ndarray) -> TableScreenRequest:
+    columns = tuple(
+        _column(column.name, values) if column.name == request.target else column
+        for column in request.columns
+    )
+    return request.model_copy(update={"columns": columns})
+
+
+def test_combine_rejects_other_target_values() -> None:
+    request = _request(alpha=0.05)
+    sales = np.random.default_rng(1).normal(size=N)
+    changed = sales.copy()
+    changed[0] = np.nextafter(changed[0], np.inf)
+    first = run_table_screen(_with_target(_only(request, "gap"), sales))
+    same = run_table_screen(_with_target(_only(request, "booked"), sales))
+    other = run_table_screen(_with_target(_only(request, "booked"), changed))
+    assert (first.status, other.status) == ("refused", "screened")
+    assert combine_table_screens([first, same]).target_fingerprint == same.target_fingerprint
+    with pytest.raises(ValueError, match="target values"):
+        combine_table_screens([first, other])
+
+
+def test_fingerprint_is_the_documented_hash() -> None:
+    values = (1.5, None, -2.0)
+    request = TableScreenRequest(
+        columns=(TableColumn(name="y", values=values), TableColumn(name="x", values=values)),
+        target="y",
+        horizon=1,
+        availability={"x": DriverAvailability()},
+    )
+    expected = hashlib.sha256(struct.pack("<q3d", 3, 1.5, float("nan"), -2.0)).hexdigest()
+    assert run_table_screen(request).target_fingerprint == expected
+
+
+def test_target_with_the_smallest_steps_is_screened_or_refused() -> None:
+    request = _only(_request(), "booked")
+    upper = float(np.nextafter(1e12, np.inf))
+    screened = run_table_screen(_with_target(request, np.tile([1e12, upper], N // 2)))
+    assert screened.screen is not None
+    assert screened.screen.tie_break is not None
+    assert screened.screen.tie_break.centred
+
+    refused = run_table_screen(_with_target(request, np.tile([0.0, 5e-324], N // 2)))
+    assert (refused.status, refused.screen) == ("refused", None)
+    assert [item.code for item in refused.checks.findings] == ["inseparable_values"]

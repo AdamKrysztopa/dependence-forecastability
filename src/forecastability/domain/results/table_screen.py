@@ -17,12 +17,12 @@ class TableScreenSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     target: str = Field(description="Name of the column to forecast.")
-    horizon: int = Field(ge=1, description="Forecast horizon in periods.")
+    horizon: int = Field(ge=1, le=400, description="Forecast horizon in periods.")
     availability: dict[str, DriverAvailability] = Field(
         min_length=1, description="When each driver becomes known, by column name."
     )
-    max_lag: int = Field(default=40, ge=1, description="Largest lag asked for.")
-    n_surrogates: int = Field(default=99, ge=99, description="Surrogates per driver.")
+    max_lag: int = Field(default=40, ge=1, le=400, description="Largest lag asked for.")
+    n_surrogates: int = Field(default=99, ge=99, le=1999, description="Surrogates per driver.")
     alpha: float = Field(default=0.01, gt=0.0, lt=1.0, description="Error rate, one-sided.")
     significance_correction: Literal["romano_wolf", "none"] = Field(
         default="romano_wolf", description="Correction over the legal lags of a driver."
@@ -60,6 +60,9 @@ class TableScreenResult(BaseModel):
 
     status: Literal["screened", "refused"] = Field(description="Whether any driver was screened.")
     settings: TableScreenSettings = Field(description="Settings as requested.")
+    target_fingerprint: str = Field(
+        description="SHA-256 of the target as supplied, which ties parts to one table."
+    )
     checks: InputCheckReport = Field(description="What was found before the screen.")
     correlations: tuple[DriverCorrelation, ...] = Field(
         description="One per screened driver, in the same order."

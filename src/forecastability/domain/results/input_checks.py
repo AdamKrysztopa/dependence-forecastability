@@ -12,6 +12,7 @@ InputCheckCode = Literal[
     "constant_column",
     "length_mismatch",
     "only_a_trend",
+    "inseparable_values",
     "history_too_short",
     "max_lag_reduced",
     "no_lag_after_reduction",

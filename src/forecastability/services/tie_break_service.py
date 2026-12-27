@@ -26,7 +26,7 @@ def break_ties(
         jittered copy and how it was made.
 
     Raises:
-        ValueError: If the series is constant.
+        ValueError: If the series is constant, or its repeated values cannot be separated.
     """
     distinct, counts = np.unique(series, return_counts=True)
     if distinct.size == series.size:
@@ -40,13 +40,26 @@ def break_ties(
     # Generator.uniform is avoided: its bits differ between native and WebAssembly builds.
     stream = np.random.SeedSequence(random_state, spawn_key=(1,))
     u = np.random.default_rng(stream).random(series.size)
+    jitter = half_width * (2 * u - 1)
+    separated = series + jitter
+    centred = _has_ties(separated)
+    if centred:
+        # Near a large level the jitter is below the float spacing and rounds away.
+        separated = (series - distinct[distinct.size // 2]) + jitter
+        if _has_ties(separated):
+            raise ValueError("Repeated values of the time series cannot be separated.")
     n_repeated = int(counts[counts > 1].sum())
-    return series + half_width * (2 * u - 1), TieBreakProvenance(
+    return separated, TieBreakProvenance(
         n_repeated=n_repeated,
         share_repeated=n_repeated / series.size,
         half_width=half_width,
         random_state=random_state,
+        centred=centred,
     )
+
+
+def _has_ties(values: np.ndarray) -> bool:
+    return np.unique(values).size < values.size
 
 
 __all__ = ["break_ties"]

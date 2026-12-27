@@ -101,7 +101,8 @@ def run_input_screen(
 
     Raises:
         ValueError: If the inputs, the availability mapping, or the settings are
-            invalid, or if trend removal leaves nothing to test in a column.
+            invalid, if trend removal leaves nothing to test in a column, or if the
+            repeated values of the target cannot be separated.
     """
     _require_valid_settings(
         horizon=horizon,

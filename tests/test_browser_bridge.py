@@ -84,6 +84,7 @@ def test_round_trip() -> None:
     parts = _screen_per_driver(_request())
     view = TableScreenView.model_validate_json(_payload(present_screens(json.dumps(parts))))
     assert view == present_table_screen(whole)
+    assert view.result.target_fingerprint == whole.target_fingerprint
     assert [row.driver for row in view.rows] == ["booked"]
     assert [item.driver for item in view.withheld] == ["gap"]
 
@@ -106,6 +107,16 @@ def test_invalid_request_is_reported() -> None:
     assert code == "invalid_request"
     assert "settings" in message
     assert _error(present_screens("[]"))[0] == "invalid_request"
+
+    first, _ = _screen_per_driver(_request())
+    edited = _request()
+    values = edited["columns"][0]["values"]
+    assert values[0] != values[1]
+    values[:2] = values[1::-1]
+    _, second = _screen_per_driver(edited)
+    code, message = _error(present_screens(json.dumps([first, second])))
+    assert code == "invalid_request"
+    assert "target values" in message
 
 
 @pytest.mark.parametrize("failure", [ValueError, RuntimeError, MemoryError])

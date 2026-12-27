@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tracemalloc
 from typing import Any
 
 import numpy as np
@@ -255,3 +256,69 @@ def test_the_screen_accepts_exactly_what_the_reduction_allows(trend_removal: Tre
     assert screen(max_lag) == max_lag
     with pytest.raises(ValueError, match="target needs at least"):
         screen(max_lag + 1)
+
+
+def test_a_huge_requested_lag_builds_no_lags() -> None:
+    delays = {
+        "x": DriverAvailability(role="delayed", publication_delay=60),
+        "ok": DriverAvailability(),
+    }
+    request = TableScreenRequest(
+        columns=tuple(
+            TableColumn(name=name, values=tuple(_noise(seed, 100)))
+            for seed, name in enumerate(("y", "x", "ok"))
+        ),
+        target="y",
+        horizon=2,
+        availability=delays,
+    )
+    # model_copy skips the limit of the request, so the service is tested on its own.
+    tracemalloc.start()
+    report = check_table(request.model_copy(update={"max_lag": 10**7}))
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert peak < 10**6
+    assert report.effective_max_lag == 49
+    found = _finding(report, "no_lag_after_reduction")
+    assert (found.column, found.requested, found.used) == ("x", 10**7, 49)
+
+
+@pytest.mark.parametrize("trend_removal", ["none", "trailing_mean"])
+def test_driver_that_is_flat_where_the_forecast_can_use_it(trend_removal: TrendRemoval) -> None:
+    # At lag 2 and later the last two rows are never used, and removal drops the first 27.
+    start = 0 if trend_removal == "none" else 27
+    flat = _with([*([5.0] * N)], {**{row: 1.0 * row for row in range(start)}, N - 1: 9.0})
+    flat[N - 2] = 7.0
+    report = _check(_noise(0), flat, trend_removal=trend_removal)
+    found = _finding(report, "constant_column")
+    assert (found.column, found.action) == ("x", "withheld_driver")
+    assert report.screened_drivers == ("ok",)
+
+    for row in (start, N - 3):
+        varied = _check(_noise(0), _with(flat, {row: 6.0}), trend_removal=trend_removal)
+        assert varied.withheld_drivers == ()
+
+    known = {"x": DriverAvailability(role="known_future"), "ok": DriverAvailability()}
+    known_report = _check(_noise(0), flat, trend_removal=trend_removal, availability=known)
+    assert known_report.withheld_drivers == ()
+
+
+def test_flat_driver_without_a_legal_lag_is_left_to_the_verdict() -> None:
+    late = {
+        "x": DriverAvailability(role="delayed", publication_delay=MAX_LAG),
+        "ok": DriverAvailability(),
+    }
+    flat = _with([*([5.0] * N)], {N - 1: 9.0})
+    assert _check(_noise(0), flat, availability=late).withheld_drivers == ()
+
+
+def test_target_that_cannot_be_separated_refuses_the_run() -> None:
+    steps: Column = [row % 2 * 5e-324 for row in range(N)]
+    report = _check(steps, _noise(1))
+    (found,) = report.findings
+    assert (found.code, found.scope, found.action) == (
+        "inseparable_values",
+        "target",
+        "refused_run",
+    )
+    assert not report.runnable

@@ -16,7 +16,7 @@ from forecastability.domain.results.input_checks import (
     InputCheckReport,
     InputCheckScope,
 )
-from forecastability.services.availability_service import partition_lags
+from forecastability.services.tie_break_service import break_ties
 from forecastability.services.trend_removal_service import prepare_column, trend_window
 
 TrendRemoval = Literal["none", "trailing_mean"]
@@ -56,7 +56,8 @@ def check_table(request: TableScreenRequest) -> InputCheckReport:
     A column that is missing values, has infinite values, is shorter than the table,
     or leaves nothing to test refuses the run if it is the target and is withheld if
     it is a driver. With trend removal on, the last check uses the rows and values
-    left after the removal.
+    left after the removal. For a driver it also covers only the rows that some legal
+    lag reaches.
 
     Args:
         request: The table and its settings.
@@ -125,7 +126,21 @@ def _check_target(
         )
     if findings or max_lag is None:
         return findings
+    if not _is_separable(column, window=window, random_state=request.random_state):
+        return [_blocking("inseparable_values", column, "target")]
     return _describe_target(request, n_rows=n_rows, max_lag=max_lag)
+
+
+def _is_separable(column: TableColumn, *, window: int | None, random_state: int) -> bool:
+    """Return whether the tie-break of the screen can separate the prepared target."""
+    values = np.array(column.values, dtype=float)
+    if window is not None:
+        values = prepare_column(values, window=window, is_target=True).values
+    try:
+        break_ties(values, random_state=random_state)
+    except ValueError:
+        return False
+    return True
 
 
 def _describe_target(
@@ -181,14 +196,14 @@ def _check_driver(
     window: int | None,
 ) -> list[InputCheckFinding]:
     findings = _check_values(column, "driver", n_rows=n_rows, window=window)
-    if max_lag is None or max_lag == request.max_lag:
+    if max_lag is None:
         return findings
-
-    def legal_lags(largest: int) -> tuple[int, ...]:
-        availability = request.availability[column.name]
-        return partition_lags(availability, horizon=request.horizon, max_lag=largest)[0]
-
-    if legal_lags(request.max_lag) and not legal_lags(max_lag):
+    minimum = request.availability[column.name].minimum_legal_lag(request.horizon)
+    if minimum <= max_lag:
+        start = 0 if window is None else window - 1
+        if not findings and len(set(column.values[start : n_rows - minimum])) == 1:
+            findings.append(_blocking("constant_column", column, "driver"))
+    elif minimum <= request.max_lag:
         findings.append(
             _blocking(
                 "no_lag_after_reduction",

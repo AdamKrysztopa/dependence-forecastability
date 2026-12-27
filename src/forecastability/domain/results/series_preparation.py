@@ -30,6 +30,13 @@ class TieBreakProvenance(BaseModel):
         ),
     )
     random_state: int = Field(description="Seed of the noise.")
+    centred: bool = Field(
+        default=False,
+        description=(
+            "Whether the middle distinct value was subtracted first, because the noise is too "
+            "small to change values of this size."
+        ),
+    )
 
 
 class DriverTrendOperation(BaseModel):

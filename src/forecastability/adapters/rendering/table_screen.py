@@ -31,77 +31,81 @@ from forecastability.domain.results.table_screen import TableScreenResult
 _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
     ("missing_values", "target"): (
         'Empty cells in "{column}": {count}. The first is in row {row}, not counting the header. '
-        "Fill them in and run the table again."
+        "Fill them in and screen the table again."
     ),
     ("missing_values", "driver"): (
         'Empty cells in "{column}": {count}. The first is in row {row}, not counting the header. '
         "Fill them in to test this input."
     ),
     ("non_finite_values", "target"): (
-        'Cells in "{column}" that hold no usable number: {count}. The first is in row {row}, not '
-        "counting the header. Correct them and run the table again."
+        'Check "{column}" for invalid numbers ({count} in total). The first is in row {row} '
+        "below the header. Correct them and screen the table again."
     ),
     ("non_finite_values", "driver"): (
-        'Cells in "{column}" that hold no usable number: {count}. The first is in row {row}, not '
-        "counting the header. Correct them to test this input."
+        'Check "{column}" for invalid numbers ({count} in total). The first is in row {row} '
+        "below the header. Correct them to test this input."
     ),
     ("constant_column", "target"): (
-        '"{column}" has the same value in every row that can be tested, so there is nothing to '
-        "forecast. Choose another column or add more history."
+        '"{column}" has the same value in every usable row. There’s no change to forecast. '
+        "Choose another column or add more history."
     ),
     ("constant_column", "driver"): (
-        '"{column}" has the same value in every row that can be tested, so it cannot explain any '
-        "change. Leave it out or add more history."
+        '"{column}" has one value in every row the forecast could use, so it can’t explain any '
+        "changes. Leave it out or add more history."
     ),
     ("length_mismatch", "target"): (
-        '"{column}" has {count} rows, but the longest column has {requested}. Give every column '
-        "the same number of rows and run the table again."
+        '"{column}" has {count} rows and the longest column has {requested}. Make all columns '
+        "the same length and screen the table again."
     ),
     ("length_mismatch", "driver"): (
-        '"{column}" has {count} rows, but the longest column has {requested}. Give it the same '
-        "number of rows to test this input."
+        '"{column}" has {count} rows and the longest column has {requested}. Match their lengths '
+        "to test this input."
     ),
     ("only_a_trend", "target"): (
-        '"{column}" is only a steady trend: nothing is left to explain once the trend is removed. '
+        'Removing the steady trend from "{column}" leaves no variation to explain. '
         "Choose another column or turn off trend removal."
     ),
     ("only_a_trend", "driver"): (
-        '"{column}" is only a steady trend: nothing is left to test once the trend is removed.'
+        'Removing the steady trend from "{column}" leaves no variation to test.'
+    ),
+    ("inseparable_values", "target"): (
+        'The numbers in "{column}" are too large or too close to zero for the screen to separate '
+        "repeated values. Change the unit of this column and screen the table again."
     ),
     ("history_too_short", "target"): (
-        "The table has {count} rows, but these settings need at least {requested}. Add more "
-        "history or forecast fewer periods ahead."
+        "Your table has {count} rows. These settings require at least {requested}. "
+        "Add more history or forecast fewer periods ahead."
     ),
     ("max_lag_reduced", "target"): (
-        "The table is too short to look back {requested} periods, so the largest lag was reduced "
-        "to {used}."
+        "Your table is too short to look back {requested} periods, so the screen reduced "
+        "the largest lag to {used}."
     ),
     ("no_lag_after_reduction", "driver"): (
-        "The table is too short to look back {requested} periods. Within {used} periods, "
-        '"{column}" has no value that is known when the forecast is made. Add more history to test '
-        "this input."
+        "Your table is too short to look back {requested} periods. Looking back {used} periods, "
+        'the screen found no value for "{column}" that you’d know in time. '
+        "Add more history to test this input."
     ),
     ("retention_not_measurable", "target"): (
-        "The table has {count} rows. For the longest lags, about {requested} are needed to tell "
-        'whether an input adds anything to the history of "{column}".'
+        "Your table has {count} rows. At the longest lags, you need about {requested} rows "
+        'to tell whether an input adds information beyond the history of "{column}".'
     ),
     ("repeated_values", "target"): (
-        'Values of "{column}" that occur more than once: {count}. This is normal for counts and '
-        "rounded numbers."
+        'In "{column}", {count} rows contain a value that also appears in another row. '
+        "This is common with counts and rounded numbers."
     ),
     ("zero_heavy_target", "target"): (
-        '"{column}" is zero in {share} of its rows. With so many zeros the results are less '
-        'reliable, so no input is rated better than "Use with caution".'
+        '"{column}" is zero in {share} of rows. With this many zeros, results are less reliable. '
+        'The highest verdict an input can get is "Use with caution".'
     ),
 }
 
 _EXCLUDE_NOTE = (
-    '"Exclude" means that no usable signal was found, not that the input has no effect. The '
-    "screen does not show cause, and it does not measure forecast accuracy."
+    '"Exclude" means the screen found no usable signal, not that the input has no effect. '
+    "The screen can’t establish cause and effect or tell you how well a forecast will perform."
 )
 
 INTERNAL_ERROR_TEXT = (
-    "Something went wrong inside the tool, and there is no result. Your table may still be fine."
+    "An error in the tool prevented it from returning a result. Your table may still be fine."
 )
 
 _MAX_PROBLEMS_SHOWN = 3
@@ -236,7 +240,7 @@ def render_checklist_markdown(result: TableScreenResult) -> str:
 
 
 def render_python_call(result: TableScreenResult) -> str:
-    """Render Python code that repeats the screen from a CSV file of the same table.
+    """Render Python code that repeats the screen from the table the page offers as a file.
 
     Args:
         result: A table screen that was not refused.
@@ -256,13 +260,14 @@ def render_python_call(result: TableScreenResult) -> str:
         "",
         "from forecastability import DriverAvailability, run_input_screen",
         "",
-        'table = pd.read_csv("your_table.csv")',
+        '# screened_table.csv is the file from the "Download the table as read" button.',
+        'table = pd.read_csv("screened_table.csv", float_precision="round_trip")',
         "availability = {",
         *(f"    {name!r}: {_availability_code(result, name)}," for name in drivers),
         "}",
         "result = run_input_screen(",
-        f"    table[{settings.target!r}].to_numpy(),",
-        "    {name: table[name].to_numpy() for name in availability},",
+        f"    table[{settings.target!r}].to_numpy(dtype=float),",
+        "    {name: table[name].to_numpy(dtype=float) for name in availability},",
         f"    horizon={settings.horizon},",
         "    availability=availability,",
         f"    max_lag={result.screen.max_lag},",
@@ -339,15 +344,14 @@ def _trend_note(screen: InputScreenResult) -> str | None:
         return None
     left_as_given = any(item.operation == "unchanged" for item in trend.driver_operations)
     exception = (
-        ", while inputs with only a few different values were left as they are"
+        ", while inputs with only a few different values were left unchanged"
         if left_as_given
         else ""
     )
     return (
-        "Each value was compared with the average of its own column over the latest "
-        f"{trend.window} periods, its own included, so that two columns that both grow do not look "
-        f"related just because of that; the first {trend.rows_dropped} rows were used only for "
-        f"these averages{exception}."
+        "To avoid mistaking shared growth for a signal, the screen compared each value with its "
+        f"column’s average over the latest {trend.window} periods (including this one), using the "
+        f"first {trend.rows_dropped} rows only for these averages{exception}."
     )
 
 
@@ -359,9 +363,9 @@ def _tie_break_note(screen: InputScreenResult, target: str) -> str | None:
     )
     basis = "its value relative to that average" if _is_ratio(screen) else "its value"
     return (
-        f'Some values of "{target}" repeat, so for the test a small random amount of up to '
-        f"{half_width} was added to or taken from {basis} in every row; the inputs did not get "
-        "this change."
+        f'To separate repeated values in "{target}" for the test, a random amount of up to '
+        f"{half_width} was added to or taken from {basis} in each row, with no such change "
+        "to the inputs."
     )
 
 
