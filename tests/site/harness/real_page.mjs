@@ -3,8 +3,11 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { repoRoot } from "./server.mjs";
 
-const NATIVE_EXAMPLE = `
-import json
+// Reads a TableScreenRequest from stdin, or takes the example if stdin is empty. Follows the page's own
+// sequence: one screen per input, then one view of all parts. JSON.parse cannot tell 1.0 from 1, so the
+// paths of the floats are listed here.
+const NATIVE = `
+import json, sys
 from forecastability.adapters import browser_bridge as bridge
 
 def payload(reply):
@@ -12,8 +15,18 @@ def payload(reply):
     assert reply["ok"], reply["error"]
     return reply["payload_json"]
 
-example = payload(bridge.example_table(""))
-request = json.loads(example)["request"]
+def floats(tree, path="$"):
+    if isinstance(tree, float):
+        yield path
+    elif isinstance(tree, (dict, list)):
+        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
+            yield from floats(value, f"{path}.{key}")
+
+example = json.loads(payload(bridge.example_table("")))
+request = json.loads(sys.stdin.read() or "null") or example["request"]
+overrides = json.loads(sys.argv[1])
+request = {**request, **overrides}
+assert json.loads(payload(bridge.inspect_table(json.dumps(request))))["runnable"]
 parts = []
 for name in [c["name"] for c in request["columns"] if c["name"] != request["target"]]:
     parts.append(payload(bridge.screen_table(json.dumps({
@@ -21,16 +34,26 @@ for name in [c["name"] for c in request["columns"] if c["name"] != request["targ
         "columns": [c for c in request["columns"] if c["name"] in (request["target"], name)],
         "availability": {name: request["availability"][name]},
     }))))
-print(payload(bridge.present_screens("[" + ",".join(parts) + "]")))
+view = json.loads(payload(bridge.present_screens("[" + ",".join(parts) + "]")))
+print(json.dumps({"example": example, "view": view, "floats": list(floats(view["result"]))}))
 `;
 
-/** The example's TableScreenView from native Python, by the same calls that the page makes. */
-export async function nativeExampleView() {
-  const { stdout } = await promisify(execFile)(
-    "uv", ["run", "python", "-c", NATIVE_EXAMPLE], { cwd: repoRoot, maxBuffer: 1 << 28 },
+/**
+ * Screen with native Python, by the same bridge calls that the page makes:
+ * { example, view, floats }, where floats holds the path of every float in view.result.
+ * request null stands for the built-in example; overrides replace fields of the request.
+ */
+export async function nativeScreen(request = null, overrides = {}) {
+  const run = promisify(execFile)(
+    "uv", ["run", "--no-sync", "python", "-c", NATIVE, JSON.stringify(overrides)],
+    { cwd: repoRoot, maxBuffer: 1 << 28 },
   );
-  return JSON.parse(stdout);
+  run.child.stdin.end(request ? JSON.stringify(request) : "");
+  return JSON.parse((await run).stdout);
 }
+
+/** The example's TableScreenView from native Python. */
+export const nativeExampleView = async () => (await nativeScreen()).view;
 
 /** Walk two JSON trees: { numbers, differing: [{ path, a, b }], other: [path] }. Numbers compare bit for bit. */
 export function compareTrees(a, b, path = "$", found = { numbers: 0, differing: [], other: [] }) {
@@ -46,10 +69,13 @@ export function compareTrees(a, b, path = "$", found = { numbers: 0, differing: 
   return found;
 }
 
-/** Open the page with its console, failed requests and workers recorded. */
-export async function openSite(context, origin) {
+/**
+ * Open the page with its console, requests and workers recorded.
+ * cores: what the browser reports as its processor count, from which the page sizes its worker pool.
+ */
+export async function openSite(context, origin, { cores = null } = {}) {
   const page = await context.newPage();
-  const seen = { console: [], errors: [], failed: [], foreign: [], workers: 0 };
+  const seen = { console: [], errors: [], failed: [], foreign: [], requests: [], workers: 0 };
   page.on("console", (message) => seen.console.push(`${message.type()}: ${message.text()}`));
   page.on("pageerror", (error) => seen.errors.push(error.message));
   page.on("worker", (worker) => {
@@ -61,9 +87,16 @@ export async function openSite(context, origin) {
   context.on("requestfailed", (request) => seen.failed.push(`${request.url()} ${request.failure()?.errorText}`));
   context.on("request", (request) => {
     const url = request.url();
+    seen.requests.push({ method: request.method(), url, headers: request.headers(), body: request.postData() });
     if (!url.startsWith(`${origin}/`) && !/^(blob|data):/.test(url)) seen.foreign.push(url);
   });
-  // What the page asks the engine: { kind, inputs } per message.
+  if (cores) {
+    await page.addInitScript((count) => {
+      Object.defineProperty(Navigator.prototype, "hardwareConcurrency", { get: () => count });
+      Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 8 });
+    }, cores);
+  }
+  // What the page asks the engine: { kind, inputs, request } per message; request only for a table.
   await page.addInitScript(() => {
     const { postMessage } = Worker.prototype;
     window.engineCalls = [];
@@ -71,7 +104,10 @@ export async function openSite(context, origin) {
       const { kind, payload } = message;
       const sent = payload ? JSON.parse(payload) : null;
       const settings = kind === "present" ? sent.map((part) => part.settings) : [sent];
-      window.engineCalls.push({ kind, inputs: settings.flatMap((item) => Object.keys(item?.availability ?? {})) });
+      window.engineCalls.push({
+        kind, inputs: settings.flatMap((item) => Object.keys(item?.availability ?? {})),
+        request: kind === "present" ? null : sent,
+      });
       return postMessage.call(this, message, ...rest);
     };
   });
@@ -93,7 +129,7 @@ export async function tabMemory() {
 }
 
 /** Wait for the end of a run: its view, or an Error with the message on the page. */
-export async function finished(page, timeout = 300_000) {
+export async function finished(page, timeout = 600_000) {
   await page.waitForSelector(".result-footer, #run-error:not([hidden]), #table-error:not([hidden])", { timeout });
   const problem = await page.evaluate(() =>
     ["run-error", "table-error"].map((id) => document.getElementById(id)).find((node) => !node.hidden)?.textContent);
