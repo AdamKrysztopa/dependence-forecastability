@@ -1,0 +1,1977 @@
+{
+ "status": "screened",
+ "rows": [
+  {
+   "driver": "service_visits_booked",
+   "verdict": "use",
+   "verdict_label": "Use",
+   "reason": "known_future_signal",
+   "reason_text": "Known in advance, with a significant signal",
+   "availability_text": "Known in advance",
+   "caution_texts": [],
+   "same_period": 0.382041
+  },
+  {
+   "driver": "pollen_index",
+   "verdict": "use_with_caution",
+   "verdict_label": "Use with caution",
+   "reason": "forecast_proxy_holds",
+   "reason_text": "Adds to the target's history, but production uses a forecast of the driver",
+   "availability_text": "Forecast of the driver",
+   "caution_texts": [
+    "Retention above 100% is not extra evidence",
+    "Part of the removed history is not known when the forecast is made"
+   ],
+   "same_period": 0.024103
+  },
+  {
+   "driver": "units_commissioned",
+   "verdict": "use",
+   "verdict_label": "Use",
+   "reason": "holds_beyond_target_history",
+   "reason_text": "Adds to the target's own history",
+   "availability_text": "Published late (3)",
+   "caution_texts": [
+    "Part of the removed history is not known when the forecast is made"
+   ],
+   "same_period": 0.024446
+  },
+  {
+   "driver": "filters_invoiced",
+   "verdict": "exclude",
+   "verdict_label": "Exclude",
+   "reason": "redundant_with_target_history",
+   "reason_text": "Repeats the target's own history",
+   "availability_text": "Past values",
+   "caution_texts": [
+    "Part of the removed history is not known when the forecast is made"
+   ],
+   "same_period": 0.981583
+  },
+  {
+   "driver": "catalogue_views",
+   "verdict": "borderline",
+   "verdict_label": "Borderline",
+   "reason": "weak_beyond_target_history",
+   "reason_text": "Adds little to the target's own history",
+   "availability_text": "Past values",
+   "caution_texts": [
+    "Part of the removed history is not known when the forecast is made"
+   ],
+   "same_period": 0.614767
+  },
+  {
+   "driver": "support_tickets",
+   "verdict": "exclude",
+   "verdict_label": "Exclude",
+   "reason": "no_significant_signal",
+   "reason_text": "No significant signal at a lag that is known in time",
+   "availability_text": "Past values",
+   "caution_texts": [],
+   "same_period": -0.009128
+  },
+  {
+   "driver": "newsletter_signups",
+   "verdict": "exclude",
+   "verdict_label": "Exclude",
+   "reason": "no_significant_signal",
+   "reason_text": "No significant signal at a lag that is known in time",
+   "availability_text": "Past values",
+   "caution_texts": [],
+   "same_period": -0.021609
+  }
+ ],
+ "withheld": [
+  {
+   "driver": "supplier_lead_time",
+   "availability_text": "Past values",
+   "messages": [
+    "\"supplier_lead_time\" has 14 empty cells, the first in row 212. Fill them in to test this input."
+   ]
+  }
+ ],
+ "check_messages": [
+  {
+   "code": "repeated_values",
+   "scope": "target",
+   "column": "filter_demand",
+   "severity": "notice",
+   "text": "1032 of the 1200 values in \"filter_demand\" occur more than once."
+  },
+  {
+   "code": "missing_values",
+   "scope": "driver",
+   "column": "supplier_lead_time",
+   "severity": "blocking",
+   "text": "\"supplier_lead_time\" has 14 empty cells, the first in row 212. Fill them in to test this input."
+  }
+ ],
+ "preparation_notes": [
+  "Each value was compared with its own average over the previous 42 rows. The first 41 rows were used only for that average.",
+  "Repeated values of \"filter_demand\" were separated by random amounts of at most 0.5."
+ ],
+ "package_version": "0.7.0",
+ "checklist_markdown": "# Input checklist\n\n| Input | Verdict | Reason |\n| --- | --- | --- |\n| service_visits_booked | Use | Known in advance, with a significant signal |\n| pollen_index | Use with caution | Adds to the target's history, but production uses a forecast of the driver |\n| units_commissioned | Use | Adds to the target's own history |\n| filters_invoiced | Exclude | Repeats the target's own history |\n| catalogue_views | Borderline | Adds little to the target's own history |\n| support_tickets | Exclude | No significant signal at a lag that is known in time |\n| newsletter_signups | Exclude | No significant signal at a lag that is known in time |\n",
+ "python_call": "import pandas as pd\n\nfrom forecastability import DriverAvailability, run_input_screen\n\ntable = pd.read_csv(\"your_table.csv\")\n",
+ "result": {
+  "status": "screened",
+  "settings": {
+   "target": "filter_demand",
+   "horizon": 7,
+   "availability": {
+    "service_visits_booked": {
+     "role": "known_future",
+     "publication_delay": 0
+    },
+    "pollen_index": {
+     "role": "forecast_proxy",
+     "publication_delay": 0
+    },
+    "units_commissioned": {
+     "role": "delayed",
+     "publication_delay": 3
+    },
+    "filters_invoiced": {
+     "role": "past_only",
+     "publication_delay": 0
+    },
+    "catalogue_views": {
+     "role": "past_only",
+     "publication_delay": 0
+    },
+    "support_tickets": {
+     "role": "past_only",
+     "publication_delay": 0
+    },
+    "newsletter_signups": {
+     "role": "past_only",
+     "publication_delay": 0
+    },
+    "supplier_lead_time": {
+     "role": "past_only",
+     "publication_delay": 0
+    }
+   },
+   "max_lag": 21,
+   "n_surrogates": 99,
+   "alpha": 0.01,
+   "significance_correction": "romano_wolf",
+   "trend_removal": "trailing_mean",
+   "random_state": 42
+  },
+  "checks": {
+   "findings": [
+    {
+     "count": 1032,
+     "share": 0.86,
+     "first_position": null,
+     "requested": null,
+     "used": null,
+     "code": "repeated_values",
+     "scope": "target",
+     "column": "filter_demand",
+     "severity": "notice",
+     "action": "none"
+    },
+    {
+     "count": 14,
+     "share": 0.011667,
+     "first_position": 211,
+     "requested": null,
+     "used": null,
+     "code": "missing_values",
+     "scope": "driver",
+     "column": "supplier_lead_time",
+     "severity": "blocking",
+     "action": "withheld_driver"
+    }
+   ],
+   "runnable": true,
+   "n_observations": 1200,
+   "requested_max_lag": 21,
+   "effective_max_lag": 21,
+   "screened_drivers": [
+    "service_visits_booked",
+    "pollen_index",
+    "units_commissioned",
+    "filters_invoiced",
+    "catalogue_views",
+    "support_tickets",
+    "newsletter_signups"
+   ],
+   "withheld_drivers": [
+    "supplier_lead_time"
+   ]
+  },
+  "correlations": [
+   {
+    "driver": "service_visits_booked",
+    "same_period": 0.382041
+   },
+   {
+    "driver": "pollen_index",
+    "same_period": 0.024103
+   },
+   {
+    "driver": "units_commissioned",
+    "same_period": 0.024446
+   },
+   {
+    "driver": "filters_invoiced",
+    "same_period": 0.981583
+   },
+   {
+    "driver": "catalogue_views",
+    "same_period": 0.614767
+   },
+   {
+    "driver": "support_tickets",
+    "same_period": -0.009128
+   },
+   {
+    "driver": "newsletter_signups",
+    "same_period": -0.021609
+   }
+  ],
+  "screen": {
+   "horizon": 7,
+   "max_lag": 21,
+   "n_observations": 1159,
+   "rows": [
+    {
+     "driver": "service_visits_booked",
+     "availability": {
+      "role": "known_future",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [],
+     "significant_lags": [
+      0
+     ],
+     "peak_lag": 0,
+     "cross_ami": 0.070218,
+     "cross_pami": 0.070218,
+     "retention": null,
+     "retention_lag": null,
+     "verdict": "use",
+     "reason": "known_future_signal",
+     "cautions": [],
+     "evidence": [
+      {
+       "lag": 0,
+       "legal": true,
+       "cross_ami": 0.070218,
+       "cross_pami": 0.070218,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 1,
+       "legal": true,
+       "cross_ami": 0.020861,
+       "cross_pami": 0.020861,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.010453,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.012076,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": true,
+       "cross_ami": 0.001726,
+       "cross_pami": 0.009113,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": true,
+       "cross_ami": 0.031822,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": true,
+       "cross_ami": 0.001357,
+       "cross_pami": 0.008851,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.009645,
+       "cross_pami": 0.021116,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.000548,
+       "cross_pami": 0.015675,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.002845,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.008638,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.022801,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.003441,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.006874,
+       "cross_pami": 0.006579,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.01195,
+       "cross_pami": 0.012954,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.000416,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.02191,
+       "cross_pami": 0.01173,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "pollen_index",
+     "availability": {
+      "role": "forecast_proxy",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "significant_lags": [
+      8
+     ],
+     "peak_lag": 8,
+     "cross_ami": 0.103975,
+     "cross_pami": 0.115738,
+     "retention": 1.113136,
+     "retention_lag": 8,
+     "verdict": "use_with_caution",
+     "reason": "forecast_proxy_holds",
+     "cautions": [
+      "retention_above_one",
+      "conditioning_spans_forecast_gap"
+     ],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.011712,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.019451,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.006835,
+       "cross_pami": 0.012613,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.011798,
+       "cross_pami": 0.019081,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.024579,
+       "cross_pami": 0.034254,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.103975,
+       "cross_pami": 0.115738,
+       "significant": true,
+       "retention": 1.113136,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.035794,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.020417,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.00659,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.001293,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.010251,
+       "cross_pami": 0.002597,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.008685,
+       "cross_pami": 0.011457,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.004484,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.009538,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.011262,
+       "cross_pami": 0.006655,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.015253,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.008197,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "units_commissioned",
+     "availability": {
+      "role": "delayed",
+      "publication_delay": 3
+     },
+     "horizon": 7,
+     "legal_lags": [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "significant_lags": [
+      12
+     ],
+     "peak_lag": 12,
+     "cross_ami": 0.063055,
+     "cross_pami": 0.057281,
+     "retention": 0.908434,
+     "retention_lag": 12,
+     "verdict": "use",
+     "reason": "holds_beyond_target_history",
+     "cautions": [
+      "conditioning_spans_forecast_gap"
+     ],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.009465,
+       "cross_pami": 0.013719,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.003228,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.008652,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.008899,
+       "cross_pami": 0.001873,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": false,
+       "cross_ami": 0.021403,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.010618,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.025913,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.008157,
+       "cross_pami": 0.01068,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.063055,
+       "cross_pami": 0.057281,
+       "significant": true,
+       "retention": 0.908434,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.014943,
+       "cross_pami": 0.007574,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.001379,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.011493,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.011355,
+       "cross_pami": 0.012395,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.022568,
+       "cross_pami": 0.013661,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.0195,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "filters_invoiced",
+     "availability": {
+      "role": "past_only",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "significant_lags": [
+      7,
+      8,
+      13,
+      14,
+      21
+     ],
+     "peak_lag": 7,
+     "cross_ami": 0.102075,
+     "cross_pami": 0.000382,
+     "retention": 0.003739,
+     "retention_lag": 7,
+     "verdict": "exclude",
+     "reason": "redundant_with_target_history",
+     "cautions": [
+      "conditioning_spans_forecast_gap"
+     ],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.249967,
+       "cross_pami": 0.249967,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.057937,
+       "cross_pami": 0.027448,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.013777,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.020331,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.045699,
+       "cross_pami": 0.00848,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.097344,
+       "cross_pami": 0.024527,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.102075,
+       "cross_pami": 0.000382,
+       "significant": true,
+       "retention": 0.003739,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.091081,
+       "cross_pami": 0.001249,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.048594,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.018825,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.002374,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.032102,
+       "cross_pami": 0.040039,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.066123,
+       "cross_pami": 0.012115,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.099077,
+       "cross_pami": 0.0,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.058099,
+       "cross_pami": 0.002489,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.01273,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.023497,
+       "cross_pami": 0.024638,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.000297,
+       "cross_pami": 0.003172,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.049631,
+       "cross_pami": 0.028624,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.082177,
+       "cross_pami": 0.0,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "catalogue_views",
+     "availability": {
+      "role": "past_only",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "significant_lags": [
+      7,
+      8,
+      13,
+      14,
+      15,
+      20,
+      21
+     ],
+     "peak_lag": 7,
+     "cross_ami": 0.288163,
+     "cross_pami": 0.049133,
+     "retention": 0.170504,
+     "retention_lag": 7,
+     "verdict": "borderline",
+     "reason": "weak_beyond_target_history",
+     "cautions": [
+      "conditioning_spans_forecast_gap"
+     ],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.182117,
+       "cross_pami": 0.182117,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.056517,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.022909,
+       "cross_pami": 0.008376,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.037923,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.080114,
+       "cross_pami": 0.018554,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.147942,
+       "cross_pami": 0.03783,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.288163,
+       "cross_pami": 0.049133,
+       "significant": true,
+       "retention": 0.170504,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.162785,
+       "cross_pami": 0.0,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.082695,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.000423,
+       "cross_pami": 0.012245,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.005836,
+       "cross_pami": 0.002004,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.059142,
+       "cross_pami": 0.000872,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.112253,
+       "cross_pami": 0.02082,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.150443,
+       "cross_pami": 0.001947,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.14376,
+       "cross_pami": 0.0,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.072345,
+       "cross_pami": 0.005931,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.001341,
+       "cross_pami": 0.019229,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.001281,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.016614,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.110391,
+       "cross_pami": 0.0,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.113134,
+       "cross_pami": 0.021042,
+       "significant": true,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "support_tickets",
+     "availability": {
+      "role": "past_only",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "significant_lags": [],
+     "peak_lag": 13,
+     "cross_ami": 0.03268,
+     "cross_pami": 0.0,
+     "retention": null,
+     "retention_lag": null,
+     "verdict": "exclude",
+     "reason": "no_significant_signal",
+     "cautions": [],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.013979,
+       "cross_pami": 0.013979,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.02369,
+       "cross_pami": 0.029276,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.006699,
+       "cross_pami": 0.002565,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.004272,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.002987,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.012161,
+       "cross_pami": 0.010432,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.005874,
+       "cross_pami": 0.019707,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.001331,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.03268,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.007064,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.013536,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.00367,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.008755,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.015845,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    },
+    {
+     "driver": "newsletter_signups",
+     "availability": {
+      "role": "past_only",
+      "publication_delay": 0
+     },
+     "horizon": 7,
+     "legal_lags": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "blocked_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "significant_lags": [],
+     "peak_lag": 18,
+     "cross_ami": 0.031573,
+     "cross_pami": 0.004316,
+     "retention": null,
+     "retention_lag": null,
+     "verdict": "exclude",
+     "reason": "no_significant_signal",
+     "cautions": [],
+     "evidence": [
+      {
+       "lag": 1,
+       "legal": false,
+       "cross_ami": 0.004502,
+       "cross_pami": 0.004502,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 2,
+       "legal": false,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 3,
+       "legal": false,
+       "cross_ami": 0.004906,
+       "cross_pami": 0.015158,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 4,
+       "legal": false,
+       "cross_ami": 0.007323,
+       "cross_pami": 0.010519,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 5,
+       "legal": false,
+       "cross_ami": 0.016977,
+       "cross_pami": 0.021998,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 6,
+       "legal": false,
+       "cross_ami": 0.00608,
+       "cross_pami": 0.025917,
+       "significant": null,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 7,
+       "legal": true,
+       "cross_ami": 0.00636,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 8,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 9,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 10,
+       "legal": true,
+       "cross_ami": 0.004449,
+       "cross_pami": 0.004046,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 11,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.010906,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 12,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 13,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 14,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 15,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.00019,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 16,
+       "legal": true,
+       "cross_ami": 0.009177,
+       "cross_pami": 0.020309,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 17,
+       "legal": true,
+       "cross_ami": 0.015898,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 18,
+       "legal": true,
+       "cross_ami": 0.031573,
+       "cross_pami": 0.004316,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 19,
+       "legal": true,
+       "cross_ami": 0.016633,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 20,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.0,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      },
+      {
+       "lag": 21,
+       "legal": true,
+       "cross_ami": 0.0,
+       "cross_pami": 0.006486,
+       "significant": false,
+       "retention": null,
+       "too_few_observations": false
+      }
+     ]
+    }
+   ],
+   "demand_pattern": {
+    "pattern": "not_applicable",
+    "average_demand_interval": 1.0,
+    "cv_squared": 0.024919,
+    "zero_share": 0.0,
+    "n_periods": 1200,
+    "n_positive": 1200
+   },
+   "significance": {
+    "correction": "romano_wolf",
+    "error_rate": "family_wise",
+    "alpha": 0.01,
+    "upper_tail_rate": 0.01,
+    "n_surrogates": 99,
+    "min_attainable_p": 0.01,
+    "null_model": "phase_randomised",
+    "estimator": "ksg1_sklearn"
+   },
+   "retention_hold": 0.3,
+   "retention_floor": 0.1,
+   "random_state": 42,
+   "tie_break": {
+    "method": "uniform_cell_jitter",
+    "n_repeated": 1032,
+    "share_repeated": 0.86,
+    "half_width": 0.5,
+    "random_state": 42
+   },
+   "trend_removal": {
+    "method": "trailing_mean",
+    "window": 42,
+    "rows_dropped": 41,
+    "target_operation": "ratio",
+    "driver_operations": [
+     {
+      "driver": "service_visits_booked",
+      "operation": "difference"
+     },
+     {
+      "driver": "pollen_index",
+      "operation": "ratio"
+     },
+     {
+      "driver": "units_commissioned",
+      "operation": "difference"
+     },
+     {
+      "driver": "filters_invoiced",
+      "operation": "ratio"
+     },
+     {
+      "driver": "catalogue_views",
+      "operation": "difference"
+     },
+     {
+      "driver": "support_tickets",
+      "operation": "ratio"
+     },
+     {
+      "driver": "newsletter_signups",
+      "operation": "difference"
+     }
+    ]
+   }
+  }
+ }
+}

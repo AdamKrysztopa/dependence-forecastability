@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Paste a table and see which inputs your demand forecast should use, given when each one is known. The analysis runs in your browser.">
+  <title>Which inputs should your demand forecast see?</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/main.mjs"></script>
+</head>
+<body>
+  <main class="page">
+    <noscript>This page needs JavaScript to read and analyse your table in the browser.</noscript>
+
+    <header class="masthead">
+      <h1 data-text="headline"></h1>
+      <p class="lead" data-text="introVerdict"></p>
+      <p class="lead" data-text="introPrivacy"></p>
+      <div class="actions">
+        <button type="button" class="button button-primary" id="paste-action" data-text="actionPaste"></button>
+        <button type="button" class="button" id="file-action" data-text="actionOpenFile"></button>
+        <button type="button" class="button" id="example-action" data-text="actionExample"></button>
+        <input type="file" id="file-input" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+      </div>
+      <nav class="links" data-label="linksLabel">
+        <a href="https://github.com/AdamKrysztopa/dependence-forecastability/blob/main/docs/how-to/screen_in_your_browser.md" data-text="linkHowTo"></a>
+        <a href="https://github.com/AdamKrysztopa/dependence-forecastability" data-text="linkSource"></a>
+      </nav>
+    </header>
+
+    <section class="step" id="step-table" aria-labelledby="table-title">
+      <h2 id="table-title" tabindex="-1"><span class="step-number">1</span><span data-text="stepTable"></span></h2>
+      <div class="message message-error" id="table-error" role="alert" hidden></div>
+      <div id="paste-panel">
+        <p class="help" id="paste-hint" data-text="pasteHint"></p>
+        <label class="field-label" for="paste-area" data-text="pasteLabel"></label>
+        <textarea id="paste-area" class="paste-area" wrap="off" spellcheck="false" autocomplete="off" aria-describedby="paste-hint"></textarea>
+        <button type="button" class="button" id="paste-read" data-text="pasteRead" hidden></button>
+      </div>
+      <div id="table-preview" hidden>
+        <p class="message" id="example-loaded" data-text="exampleLoaded" hidden></p>
+        <div id="table-summary" class="summary" role="status"></div>
+        <div id="sheet"></div>
+      </div>
+    </section>
+
+    <section class="step" id="step-setup" aria-labelledby="setup-title" hidden>
+      <h2 id="setup-title" tabindex="-1"><span class="step-number">2</span><span data-text="stepSetup"></span></h2>
+      <div class="fields">
+        <div class="field">
+          <label class="field-label" for="target" data-text="targetLabel"></label>
+          <select id="target"></select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="horizon" data-text="horizonLabel"></label>
+          <div class="with-unit">
+            <input type="number" id="horizon" min="1" step="1" inputmode="numeric" aria-describedby="horizon-unit horizon-help">
+            <span id="horizon-unit" data-text="horizonUnit"></span>
+          </div>
+          <p class="help" id="horizon-help" data-text="horizonHelp"></p>
+        </div>
+      </div>
+
+      <p class="ruler-intro" data-text="rulerIntro"></p>
+      <div id="ruler"></div>
+
+      <div class="check">
+        <input type="checkbox" id="trend" checked aria-describedby="trend-help">
+        <label for="trend" data-text="trendLabel"></label>
+        <p class="help" id="trend-help"></p>
+      </div>
+
+      <details class="disclosure" id="advanced">
+        <summary data-text="advancedLabel"></summary>
+        <div class="field">
+          <label class="field-label" for="max-lag" data-text="maxLagLabel"></label>
+          <div class="with-unit">
+            <input type="number" id="max-lag" step="1" inputmode="numeric" aria-describedby="max-lag-unit max-lag-help">
+            <span id="max-lag-unit" data-text="maxLagUnit"></span>
+          </div>
+          <p class="help" id="max-lag-help"></p>
+        </div>
+      </details>
+
+      <div class="message message-error" id="setup-error" role="alert" hidden></div>
+      <div class="actions">
+        <button type="button" class="button button-primary" id="run-action" data-text="runAction"></button>
+      </div>
+    </section>
+
+    <section class="step" id="step-verdicts" aria-labelledby="verdicts-title" hidden>
+      <h2 id="verdicts-title" tabindex="-1"><span class="step-number">3</span><span data-text="stepVerdicts"></span></h2>
+      <div class="progress" id="progress" hidden>
+        <progress id="progress-bar" data-label="progressLabel"></progress>
+        <button type="button" class="button" id="stop-action" data-text="stopAction"></button>
+      </div>
+      <p id="run-status" class="run-status" role="status"></p>
+      <div class="message message-error" id="run-error" role="alert" hidden></div>
+      <p class="message" id="stale-notice" data-text="staleResult" role="status" hidden></p>
+      <div id="result"></div>
+    </section>
+  </main>
+  <div class="drop-target" id="drop-target" hidden><p data-text="dropHere"></p></div>
+</body>
+</html>

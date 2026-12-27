@@ -29,3 +29,4 @@ dist/
 !.github/instructions/
 !.github/instructions/**
 !.github/copilot-instructions.md
+tests/site/node_modules/
