@@ -143,7 +143,7 @@ A few other limits matter when you read the verdicts.
 
 ## Your data stays in the browser
 
-Your table is never uploaded. The first time you paste a table, open a file, or start the example, the page downloads the analysis engine. In our test without compression, the browser downloaded 0.16 MB before the first click and 42.80 MB in total by the end of the example. In a test with an in-memory browser cache, each worker downloaded the largest files separately, bringing the total to about 90 MB. Real private windows may behave differently. After the download, the page runs the analysis in your browser tab. The page sets no cookies and doesn’t store your table. Closing the tab clears the table.
+Your table is never uploaded. The first time you paste a table, open a file, or start the example, the page downloads the analysis engine. In our test without compression, the browser downloaded 0.17 MB before the first click and 42.82 MB in total by the end of the example. In a test with an in-memory browser cache, each worker downloaded the largest files separately, bringing the total to about 90 MB. Real private windows may behave differently. After the download, the page runs the analysis in your browser tab. The page sets no cookies and doesn’t store your table. Closing the tab clears the table.
 
 You can check what your browser sends.
 
@@ -168,7 +168,7 @@ We run all browser tests in Chromium. The privacy tests and a full run from tabl
 
 The page uses up to three workers at a time. In Chromium, the tab used up to 1.74 GB of memory during the run and 1.05 GB afterwards. If your browser reports 4 GB of memory or less, the page uses one worker and takes longer. If the engine stops, close other tabs or test fewer inputs.
 
-From start to final verdict, the built-in example took 31.3 to 33.3 s with three workers and 58.9 to 60.5 s with one. Each time is the median of three runs in headless Chromium on an Apple M4 Pro with 12 cores. Other jobs were running at the same time. The files were on the same computer, so allow extra time for the download. Your run time depends on your computer and the number of rows and inputs.
+From start to final verdict, the built-in example took 32.3 s with three workers and 60.5 s with one. Each time is the median of three runs in headless Chromium on an Apple M4 Pro with 12 cores. The load average was 4.9 before the runs. The files were on the same computer, so allow extra time for the download. Your run time depends on your computer and the number of rows and inputs.
 
 ## Keep or repeat the result
 

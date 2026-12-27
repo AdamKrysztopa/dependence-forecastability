@@ -7,8 +7,8 @@
 **Target release:** `0.7.0` — headline minor release; standalone
 **Current released version:** `0.6.0`
 **Branch:** `feat/v0.7.0-screen-in-browser`
-**Status:** Implemented; awaiting owner sign-off for publication
-**Last reviewed:** 2026-12-27
+**Status:** Implemented and verified on `065a75f` (2026-12-28); awaiting owner sign-off for publication
+**Last reviewed:** 2026-12-28
 
 > [!IMPORTANT]
 > **Scope (binding).** This release ships: a static page that runs `run_input_screen` in the visitor's browser; a seeded tie-break for targets with repeated values; an opt-in `trend_removal` keyword on `run_input_screen`; typed input checks and a table use case behind the page; the site build, its tests, and a GitHub Pages workflow; and the release documents.
@@ -96,24 +96,24 @@ The release is judged against this text. Every claim must be true and tested. Fi
 
 | ID | Deliverable | Phase | Priority | Owner | Files | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| SIB-F00 | Typed contracts: request, checks, preparation provenance, table result | 0 | P0 | `coder` | `domain/models/table_screen.py`, `domain/results/{input_checks,series_preparation,table_screen,input_screen}.py` | Not started |
-| SIB-F01 | Tie-break service and wiring (W1) | 1 | P0 | `coder` | `services/tie_break_service.py`, `use_cases/run_input_screen.py` | Not started |
-| SIB-F02 | Slow-trend removal and keyword (W2) | 1 | P0 | `coder` | `services/trend_removal_service.py`, `use_cases/run_input_screen.py` | Not started |
-| SIB-F03 | Input checks and `max_lag` reduction (W2) | 1 | P0 | `coder` | `services/input_check_service.py` | Not started |
-| SIB-F04 | Same-period correlation (W2) | 1 | P0 | `coder` | `services/same_period_correlation_service.py` | Not started |
-| SIB-F05 | Table use case and `combine_table_screens` (W2) | 1 | P0 | `coder` | `use_cases/run_table_screen.py` | Not started |
-| SIB-F06 | Presenter: labels, texts, checklist, Python call (W2) | 2 | P0 | `coder` | `adapters/rendering/{input_screen,table_screen}.py` | Not started |
-| SIB-F07 | JSON bridge (W2) | 2 | P0 | `coder` | `adapters/browser_bridge.py` | Not started |
-| SIB-F08 | The page (W3) | 3 | P0 | general-purpose agent | `site/` | Not started |
-| SIB-F09 | Site build with pinned, verified runtime (W3) | 3 | P0 | `devops` | `scripts/build_site.py`, `site/runtime.lock.json`, `tests/test_build_site.py` | Not started |
-| SIB-F10 | Package tests: unit, regression, calibration (W1, W2) | 4 | P0 | `coder`, audited by `statistician` | `tests/` (named below) | Not started |
-| SIB-F11 | Browser tests: parsing, parity, end to end, privacy (W4) | 4 | P0 | `coder` | `tests/site/` | Not started |
-| SIB-F12 | Measurements: calibration counts, real data, timings (W4) | 4 | P0 | `analyst` | section 6 of this plan; `docs/releases/v0.7.0.md` | Not started |
-| SIB-F13 | CI site job, Pages workflow, Dependabot (W5) | 5 | P0 | `devops` | `.github/workflows/{ci,pages}.yml`, `.github/dependabot.yml` | Not started |
-| SIB-F14 | Shim notices moved to v0.8.0 (W5) | 6 | P0 | `coder` | about 60 files under `src/`; find with `git grep "v0\.7\.0" src` | Not started |
-| SIB-F15 | README, CHANGELOG, release notes, how-to, migration guide, screenshot (W5) | 6 | P0 | `documenter` | see section 3, Phase 6 | Not started |
-| SIB-F16 | Writer pass on all user-facing wording | 6 | P0 | lead routes to writer | `site/js/strings.mjs`, rendering texts, F15 files | Not started |
-| SIB-F17 | Version bump, plan move, final gates (W5) | 6 | P0 | `devops`, `tester` | version files, this plan | Not started |
+| SIB-F00 | Typed contracts: request, checks, preparation provenance, table result | 0 | P0 | `coder` | `domain/models/table_screen.py`, `domain/results/{input_checks,series_preparation,table_screen,input_screen}.py` | Done |
+| SIB-F01 | Tie-break service and wiring (W1) | 1 | P0 | `coder` | `services/tie_break_service.py`, `use_cases/run_input_screen.py` | Done |
+| SIB-F02 | Slow-trend removal and keyword (W2) | 1 | P0 | `coder` | `services/trend_removal_service.py`, `use_cases/run_input_screen.py` | Done |
+| SIB-F03 | Input checks and `max_lag` reduction (W2) | 1 | P0 | `coder` | `services/input_check_service.py` | Done |
+| SIB-F04 | Same-period correlation (W2) | 1 | P0 | `coder` | `services/same_period_correlation_service.py` | Done |
+| SIB-F05 | Table use case and `combine_table_screens` (W2) | 1 | P0 | `coder` | `use_cases/run_table_screen.py` | Done |
+| SIB-F06 | Presenter: labels, texts, checklist, Python call (W2) | 2 | P0 | `coder` | `adapters/rendering/{input_screen,table_screen}.py` | Done |
+| SIB-F07 | JSON bridge (W2) | 2 | P0 | `coder` | `adapters/browser_bridge.py` | Done |
+| SIB-F08 | The page (W3) | 3 | P0 | general-purpose agent | `site/` | Done |
+| SIB-F09 | Site build with pinned, verified runtime (W3) | 3 | P0 | `devops` | `scripts/build_site.py`, `site/runtime.lock.json`, `tests/test_build_site.py` | Done |
+| SIB-F10 | Package tests: unit, regression, calibration (W1, W2) | 4 | P0 | `coder`, audited by `statistician` | `tests/` (named below) | Done |
+| SIB-F11 | Browser tests: parsing, parity, end to end, privacy (W4) | 4 | P0 | `coder` | `tests/site/` | Done |
+| SIB-F12 | Measurements: calibration counts, real data, timings (W4) | 4 | P0 | `analyst` | section 6 of this plan; `docs/releases/v0.7.0.md` | Done |
+| SIB-F13 | CI site job, Pages workflow, Dependabot (W5) | 5 | P0 | `devops` | `.github/workflows/{ci,pages}.yml`, `.github/dependabot.yml` | Done; not yet run on GitHub |
+| SIB-F14 | Shim notices moved to v0.8.0 (W5) | 6 | P0 | `coder` | about 60 files under `src/`; find with `git grep "v0\.7\.0" src` | Done |
+| SIB-F15 | README, CHANGELOG, release notes, how-to, migration guide, screenshot (W5) | 6 | P0 | `documenter` | see section 3, Phase 6 | Done |
+| SIB-F16 | Writer pass on all user-facing wording | 6 | P0 | lead routes to writer | `site/js/strings.mjs`, rendering texts, F15 files | Done |
+| SIB-F17 | Version bump, plan move, final gates (W5) | 6 | P0 | `devops`, `tester` | version files, this plan | Done |
 
 Paths without a prefix are under `src/forecastability/`.
 
@@ -156,7 +156,7 @@ Paths without a prefix are under `src/forecastability/`.
    - `test_tie_break_service.py::test_ties_near_a_large_level_are_separated_around_the_middle_value`, `::test_values_that_cannot_be_separated_are_rejected`, `test_input_check_service.py::test_target_that_cannot_be_separated_refuses_the_run`, `::test_driver_that_is_flat_where_the_forecast_can_use_it`, and `::test_a_huge_requested_lag_builds_no_lags` pass.
 10. **Splitting drivers across workers changes nothing**
     - `test_table_screen.py::test_combined_parts_equal_one_run` (trend removal on and off, one withheld driver) and `::test_combine_rejects_mismatched_parts` pass; `::test_combine_rejects_other_target_values` covers the fingerprint.
-    - A browser test shows that the final view comes from one `present` call with every input in column order.
+    - `e2e.test.mjs` › `the engine joins the results, not the page`: the final view comes from one `present` call with every input in column order.
 11. **Typed surface and boundaries**
     - `InputScreenResult.tie_break: TieBreakProvenance | None` and `.trend_removal: TrendRemovalProvenance | None`, both `None` by default: `test_input_screen.py::test_provenance_fields_default_to_none`.
     - `test_public_api_contract.py` passes unchanged.
@@ -164,8 +164,8 @@ Paths without a prefix are under `src/forecastability/`.
     - `test_import_surface.py` shows that importing the bridge loads none of `pydantic_settings`, `statsmodels`, or `matplotlib`.
 12. **Accessibility, layout, and recovery**
     - `e2e.test.mjs` › `keyboard alone completes the example`, `usable at 390 px`, `verdict chips have text labels`. Light and dark screenshots are reviewed by the lead.
-    - Browser tests assert that the engine recovers: a run is stopped and then started again; one download fails and the next attempt works; and one worker is left after a run.
-    - A browser test replays the printed Python call on the downloaded table, starting from a semicolon CSV with decimal commas, and gets the same rows.
+    - `e2e.test.mjs` › `a stopped run can be repeated`, `one failed download does not end the run`, `one worker is left after a run`.
+    - `parity.test.mjs` › `the copied Python call replays an imported table`: the call runs on the downloaded table, starting from a semicolon CSV with decimal commas, and gets the same result.
 13. **Honest limits are visible**
     - The page, the how-to, and the release notes state the figures in section 2.5 and the sentence "'Exclude' means no signal was found, not that there is no effect" or the writer's equivalent.
 14. **Gates**
@@ -498,15 +498,15 @@ Unchanged on purpose: the screen fixture, `test_every_code_has_wording`, and `te
 
 **New documents:** `docs/releases/v0.7.0.md`, `docs/migration/v0.6.x_to_v0.7.0.md`, `docs/how-to/screen_in_your_browser.md`, and one screenshot of the example verdicts. The migration guide covers changed numbers for tied targets, the two new JSON keys (`null` by default), and the shim removal moving to v0.8.0.
 
-**Release-deployment checklist:**
+**Release-deployment checklist:** steps 1–7 done 2026-12-28, except the wheel smoke test in step 5; steps 8–15 are owner-gated.
 
-1. Analyst's report complete; section 6 filled in; documents use only those numbers.
-2. Writer pass done on all user-facing wording (lead routes to writer).
-3. One commit bumps the version and moves this plan to `docs/plan/implemented/`, with its relative links and `docs/plan/README.md` updated. The contract scripts need both together. `repo_contract.yaml` reads `0.7.0`, next `0.8.0`; run `sync_repo_contract.py --write`.
-4. `check_repo_contract.py`, all `check_docs_contract.py` checks, `check_readme_surface.py`, and `check_markdown_links.py` pass.
-5. Fixture scripts run clean with no diff; `uv build`, `twine check`, and a wheel smoke test on 3.11 and 3.14; the sdist contains no `site/`.
-6. `tester` runs reviewer item 14 on the final revision; owner-run local reproduction gates pass.
-7. Diff scan: nothing from unpublished manuscripts. Independent review closed.
+1. **Done 2026-12-28.** Analyst's report complete; section 6 filled in; documents use only those numbers.
+2. **Done 2026-12-28.** Writer pass done on all user-facing wording (lead routes to writer).
+3. **Done 2026-12-28.** One commit bumps the version and moves this plan to `docs/plan/implemented/`, with its relative links and `docs/plan/README.md` updated. The contract scripts need both together. `repo_contract.yaml` reads `0.7.0`, next `0.8.0`; run `sync_repo_contract.py --write`.
+4. **Done 2026-12-28.** `check_repo_contract.py`, all `check_docs_contract.py` checks, `check_readme_surface.py`, and `check_markdown_links.py` pass.
+5. **Done 2026-12-28, except the wheel smoke test.** Fixture scripts run clean with no diff; `uv build`, `twine check`, and a wheel smoke test on 3.11 and 3.14; the sdist contains no `site/`. The wheel smoke test on 3.11 and 3.14 has no recorded result; confirm it before step 8.
+6. **Done 2026-12-28.** `tester` runs reviewer item 14 on the final revision; owner-run local reproduction gates pass.
+7. **Done 2026-12-28.** Diff scan: nothing from unpublished manuscripts. Independent review closed.
 8. **Owner sign-off**, including the jitter size (section 5). Every step below is **owner-gated** and waits for the owner's explicit go.
 9. Push the branch and open the pull request. CI is green on all jobs; M2 recorded; the parity wording settled from it.
 10. Squash-merge to `main`; tag `v0.7.0`.
@@ -533,6 +533,11 @@ No technical question is open. Two items are **owner-gated**:
 1. **Jitter size (confirm at release sign-off).** The owner approved a "very small" jitter. The statistician changed it to up to half the smallest gap between values, which is plus or minus 0.5 on whole-number sales. Evidence: with the very small jitter, 33 of 180 unrelated pairs still passed at $p \le .10$; with the new one, 17 of 180; 18 are expected. At the screen's default level the counts were 4 and 0 of 180, with 1.8 expected, which does not separate the two on its own. It loses no visible power on the integer target (19 against 20 of 40), and some on low counts (10 against 14 of 40). The work proceeds on the new rule. If the owner declines, F01, its bounds, and the documents change before release.
 2. **Publication.** Push, merge, tag, PyPI, Pages, and the announcement each wait for the owner's explicit go.
 
+**Notes for the owner:**
+
+- Pushing the tag `v0.7.0` publishes to PyPI without a pause, because the `pypi` environment has no protection rule.
+- The release date in `CHANGELOG.md` is 2026-12-27. Change it if the release goes out on another day.
+
 **Sign-offs:** `statistician` — signed off 2026-12-27; `software_architect` — signed off 2026-12-27. Step-3 audit (tie-break): passed; step-4 audit (trend removal, calibration tiers): passed; boundary check (table screen, bridge): passed, schema frozen (2026-12-27).
 
 **Independent reviews:** concern screen (5 concerns) and cross-model review (10 findings); all closed on 2026-12-27, three by statistician decision (centred tie-break fallback, extreme-magnitude correlation, withholding a driver with no visible variation). Additive schema changes after the freeze: `target_fingerprint`, `centred`, `inseparable_values`, and the request limits.
@@ -554,14 +559,17 @@ Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Sp
 | M7 | Bytes transferred on a cold visit | 42.2 MB raw | Raw bytes, local server without compression: 0.16 MB before the first click, 42.80 MB after the example, on one worker or the pool, with a normal on-disk browser cache. With an in-memory cache (a fresh Playwright context) the pool fetched the two largest files three times: 90.06 MB. `outputs/site/`: 42.98 MB, 40 files |
 | M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores. Interim: every gate 2 min 1 s; full tier 9 min 33 s on 12 cores | 11 test processes, Apple M4 Pro, other jobs running. Every-gate tier alone: 1 min 54 s (load 4.7 at start). Full tier: 9 min 27 s (load 7.4 at start) |
 
-M2, M3, M6, and M7 above were measured on `4e81e77`, before the review fixes. They are repeated on the final revision and recorded here:
+The release values above were measured on `4e81e77`, before the review fixes, except where a row says otherwise. Final values:
 
 | # | Final revision | Value |
 | --- | --- | --- |
-| M2 | Pending | Pending |
-| M3 | Pending | Pending |
-| M6 | Pending | Pending |
-| M7 | Pending | Pending |
+| M1 | `065a75f` | 11 of 11 tie-free tables byte-equal to the 0.6.0 wheel |
+| M2 | `065a75f` | darwin-arm64 (headless Chromium 161): 0 of 1,700 floats differ, decisions equal. Covers one worker, three workers, trend removal on and off, a tied target, and the Python-call replay. Linux x86-64: not measured; needs the CI site job after the owner allows a push |
+| M3 | `065a75f` | Medians of three cold runs, Apple M4 Pro, load average 4.9 before: three workers 32.3 s, one worker 60.45 s, engine start 4.35 s. Files served locally, so no download time. Under the 75 s limit, so "about a minute" stands |
+| M4, M5 | `065a75f` | Full calibration tier, 41 tests, passed in 433 s; counts as recorded on `4e81e77`. The later fixes change arithmetic only where values still repeat after the jitter or columns are nearly constant at a huge level; both paths are covered by bit-identity tests |
+| M6 | `284945f` | Every verdict count identical to the first run |
+| M7 | `065a75f` | 168,571 bytes (0.17 MB, 12 requests) before the first click; 42,818,802 bytes (42.82 MB) after the example with three workers on a disk cache, 42.81 MB with one. Uncompressed. `outputs/site/` holds 41 files |
+| M8 | `065a75f` | Standard suite 557 s (2,040 passed, 5 skipped); full calibration 433 s; perf budgets 57 s (3 passed, load 3.4 to 3.5); site tests 693 s (parser 28, parity 5, end to end 25) |
 
 ## 7. Risk register
 
