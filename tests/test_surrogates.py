@@ -7,6 +7,7 @@ import pytest
 
 from forecastability.diagnostics import surrogates as surrogates_module
 from forecastability.diagnostics.surrogates import compute_significance_bands, phase_surrogates
+from forecastability.services.diagnostics.surrogates import map_in_workers
 from forecastability.utils.datasets import generate_sine_wave
 
 
@@ -131,3 +132,15 @@ def test_legacy_significance_n_jobs_serial_vs_parallel_bit_identical() -> None:
     )
     assert np.array_equal(serial_lower, parallel_lower)
     assert np.array_equal(serial_upper, parallel_upper)
+
+
+def test_workers_keep_the_thread_cap_of_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+
+    # A local function is pickled by value, so the worker need not import this module.
+    def worker_cap(_item: object) -> np.ndarray:
+        import os
+
+        return np.array([int(os.environ["OMP_NUM_THREADS"])])
+
+    assert [int(cap[0]) for cap in map_in_workers(worker_cap, [0, 1], n_jobs=2)] == [1, 1]

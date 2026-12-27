@@ -18,6 +18,13 @@ from forecastability.metrics.metrics import (
 )
 from forecastability.utils.validation import validate_time_series
 
+_THREAD_VARIABLES = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
+
 
 def _eval_surrogate(
     args: tuple[np.ndarray, str, int, int, int, str],
@@ -49,6 +56,16 @@ def _eval_surrogate(
     )
 
 
+def _thread_limit(cpu_count: int) -> int:
+    """Return the BLAS/OpenMP thread count in force in this process."""
+    from threadpoolctl import threadpool_info
+
+    variables = (os.environ.get(name, "") for name in _THREAD_VARIABLES)
+    limits = [int(value) for value in variables if value.isdigit() and int(value) > 0]
+    limits += [library["num_threads"] for library in threadpool_info()]
+    return min(limits, default=cpu_count)
+
+
 def map_in_workers(
     evaluate: Callable[..., np.ndarray],
     items: Sequence[object],
@@ -68,7 +85,7 @@ def map_in_workers(
     n_workers = min(cpu_count if n_jobs == -1 else n_jobs, len(items))
     # Same BLAS thread count as the parent: threaded BLAS reductions round
     # differently per thread count, which would break serial/parallel identity.
-    with parallel_config(backend="loky", inner_max_num_threads=cpu_count):
+    with parallel_config(backend="loky", inner_max_num_threads=_thread_limit(cpu_count)):
         return list(Parallel(n_jobs=n_workers)(delayed(evaluate)(item) for item in items))
 
 

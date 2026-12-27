@@ -96,6 +96,7 @@ jobs:
           name: pypi-dist-artifacts
           path: dist/*
           if-no-files-found: error
+          overwrite: true
 
   wheel-smoke:
     name: Wheel smoke test (Python ${{ matrix.python-version }})

@@ -8,10 +8,12 @@ from pydantic import ValidationError
 
 from forecastability import (
     DriverAvailability,
+    ForecastPrepContract,
     TriageRequest,
     TriageResult,
     build_forecast_prep_contract,
     generate_ar1,
+    run_lag_aware_mod_mrmr,
     run_lagged_exogenous_triage,
     run_triage,
 )
@@ -130,11 +132,55 @@ def test_contract_checks_the_horizon_and_role(triage: TriageResult) -> None:
         build_forecast_prep_contract(
             triage, lagged_exog_bundle=_bundle(), availability=AVAILABILITY
         )
+    booked_unknown = AVAILABILITY | {"booked": DriverAvailability()}
+    with pytest.raises(ValueError, match="booked: availability disagrees"):
+        build_forecast_prep_contract(triage, lagged_exog_bundle=aware, availability=booked_unknown)
+    with pytest.raises(ValueError, match="its availability is 'past_only'"):
+        build_forecast_prep_contract(
+            triage,
+            horizon=HORIZON,
+            lagged_exog_bundle=_bundle(known_future_drivers={"booked": True}),
+            availability=booked_unknown,
+            known_future_drivers={"booked": True},
+        )
     with pytest.raises(ValueError, match="declares 'past_only'"):
         build_forecast_prep_contract(
             triage,
-            lagged_exog_bundle=aware,
-            availability=AVAILABILITY | {"booked": DriverAvailability()},
+            horizon=HORIZON,
+            lagged_exog_bundle=_bundle(known_future_drivers={"booked": True}),
+            availability=booked_unknown,
+        )
+
+
+def test_contract_known_future_flag_cannot_override_the_bundle(triage: TriageResult) -> None:
+    aware = _bundle(horizon=HORIZON, availability=AVAILABILITY)
+    with pytest.raises(ValueError, match="late is passed as known-future"):
+        build_forecast_prep_contract(
+            triage, lagged_exog_bundle=aware, known_future_drivers={"late": True}
+        )
+
+
+def test_contract_checks_the_selector_horizon(triage: TriageResult) -> None:
+    target, drivers = _series()
+
+    def contract(horizon: int, **config: object) -> ForecastPrepContract:
+        return build_forecast_prep_contract(
+            triage,
+            horizon=horizon,
+            lag_aware_result=run_lag_aware_mod_mrmr(
+                target=target, covariates=drivers, config=_config(**config)
+            ),
+            add_calendar_features=False,
+        )
+
+    caution = "horizon_exceeds_lag_selection_horizon"
+    assert caution not in contract(HORIZON).caution_flags
+    assert caution in contract(HORIZON + 1).caution_flags
+    with pytest.raises(ValueError, match="built for horizon=3"):
+        contract(
+            HORIZON + 1,
+            availability=AVAILABILITY,
+            known_future_covariates={"booked": "schedule"},
         )
 
 
