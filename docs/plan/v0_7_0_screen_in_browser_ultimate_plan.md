@@ -138,7 +138,7 @@ Paths without a prefix are under `src/forecastability/`.
 5. **Paste and files**
    - `parse_table.test.mjs` › `excel paste with decimal comma equals decimal dot`, `semicolon csv`, `thousands separators`, `ambiguous number format stops`, `date column with gaps, duplicates or wrong order stops`, `xlsx file is refused with instructions`.
 6. **Ties**
-   - `test_input_screen_calibration.py::test_tied_target_null` (slow) meets the bounds in section 2.4. The integer case at `max_lag=40`, horizon 7 allows at most 2 of 40, against 12 of 40 in 0.6.0.
+   - `test_input_screen_calibration.py::test_tied_target_null` meets the bounds in section 2.4. The `calibration` tier proves the 40-seed bounds; the every-gate tier checks only its own 10-seed bounds. The integer case at `max_lag=40`, horizon 7 allows at most 2 of 40, against 12 of 40 in 0.6.0.
    - `test_input_screen.py::test_unrelated_flag_is_excluded_for_count_target` (fast) covers seeds 3, 13, and 15, which 0.6.0 gets wrong.
    - `test_input_screen.py::test_evidence_and_significance_use_the_same_prepared_target` (fast) asserts that the evidence and the significance test receive the same prepared target.
 7. **Tie-free results are bit-identical to 0.6.0**
@@ -146,8 +146,8 @@ Paths without a prefix are under `src/forecastability/`.
    - `docs/fixtures/input_screen/expected/demand_panel_screen.json` has an empty diff against `main`.
    - M1: the 0.6.0 wheel and the branch, on one machine, over the example and at least five tie-free series; `model_dump_json(exclude={"tie_break", "trend_removal"})` equal as bytes.
 8. **Trend removal**
-   - `test_input_screen_calibration.py::test_trending_null`, `::test_step_flag_null`, and `::test_trending_null_fails_without_removal` (slow) meet the bounds in section 2.4.
-   - `::test_trending_null_at_small_max_lag` (slow) meets the same bounds at `max_lag=10`. If n = 730 misses its bound, the `max_lag` floor is raised; if only n = 88 misses, the minimum row count is raised. This plan is then amended.
+   - `test_input_screen_calibration.py::test_trending_null`, `::test_step_flag_null`, and `::test_trending_null_fails_without_removal` meet the bounds in section 2.4. The `calibration` tier proves the 40-seed bounds; the every-gate tier checks only its own 10-seed bounds. All three count `row.significant`, for the roles in 2.4.
+   - `::test_trending_null_at_small_max_lag` (`calibration` tier only) meets the same bounds at `max_lag=10`. If n = 730 misses its bound, the `max_lag` floor is raised; if only n = 88 misses, the minimum row count is raised. This plan is then amended.
    - `::test_panel_verdicts_with_trend_removal` gives 7 of 7 on seed 42 at `max_lag` 21 and 40, plain and trended.
    - `test_trend_removal_service.py::test_processed_values_are_causal` passes.
 9. **Invalid input never yields a verdict**
@@ -165,7 +165,7 @@ Paths without a prefix are under `src/forecastability/`.
 13. **Honest limits are visible**
     - The page, the how-to, and the release notes state the figures in section 2.5 and the sentence "'Exclude' means no signal was found, not that there is no effect" or the writer's equivalent.
 14. **Gates**
-    - `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`, `uv run pytest -q -ra -n auto -m "not perf_budget"`, and `uv run pytest -q -ra -m perf_budget` (serial) exit 0 on the final revision. Environment: `uv sync --python 3.12 --dev --all-extras`. Pytest output is never piped.
+    - `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`, `uv run pytest -q -ra -n auto -m "not perf_budget and not calibration"`, `uv run pytest -q -ra -n auto -m calibration` (final revision and the triggers in section 2.4), and `uv run pytest -q -ra -m perf_budget` (serial) exit 0 on the final revision. Environment: `uv sync --python 3.12 --dev --all-extras`. Pytest output is never piped.
     - `npm --prefix tests/site test` exits 0 on the final revision.
     - Owner-run local reproduction gates (outside the repository) pass on the final revision.
 
@@ -274,7 +274,7 @@ Measured by the statistician on 2026-12-27, one macOS arm64 machine, package 0.6
 
 Growth series were logged before the filter in this table only. Trailing and centred are equally calibrated; trailing is chosen for Invariant C, not for a measured leak.
 
-**Trend bounds.** Removal on, 40 fixed seeds, horizon 7, `alpha=0.01`:
+**Trend bounds.** Removal on, 40 fixed seeds, horizon 7, `alpha=0.01`. Counted: runs with at least one significant legal lag (`row.significant`), for both roles.
 
 | Bound | Chance of failing at a true 1% rate |
 | --- | --- |
@@ -282,10 +282,23 @@ Growth series were logged before the filter in this table only. Trailing and cen
 | Three cases together, each role: at most 5 of 120 | 0.14% |
 | Step flag, both trend types, each: at most 3 of 40 | 0.07% |
 
-- Roles are `known_future` and `past_only`. With removal off, linear and growth must each exceed 30 of 40, so the test proves it can fail.
-- The suite runs these at `max_lag=21`; the analyst records `max_lag=40` as M5. Cases are separate test parameters, so that `-n auto` spreads them.
-- **Small `max_lag`.** Linear, walk, and growth, both roles, at `max_lag=10`, for $n = 730$ and for $n = 88$, the length at which the reduction gives 10. Same bounds. Only 21 and 40 have been measured so far. Values 7 to 9 stay untested even if 10 passes; the release notes say so.
+- Roles are `known_future` and `past_only`. With removal off, linear and growth must each exceed 30 of 40 significant at `max_lag=21`. Verdicts are not counted: for `past_only` the redundancy rule hides most false signals (2 and 10 of 40 not excluded, against 38 and 40 significant).
+- Each trending case draws from its own seed stream, keyed by the case index and not by a value that two cases can share.
+- Measured with removal on and independent streams, of 120 per role (`known_future` / `past_only`): 0 / 1 at `max_lag=21`, 0 / 3 at `max_lag=10`, 1 / 1 at $n = 88$. Sixty further seeds per case gave 3 / 3 of 180.
+- At $n = 88$ with removal off, linear reached only 15 / 9 of 40, so that control case is weak evidence; growth reached 39 / 32.
+- The main trend tests run at `max_lag=21`; the analyst records `max_lag=40` as M5. Cases are separate test parameters, so that `-n auto` spreads them.
+- **Small `max_lag`.** Linear, walk, and growth, both roles, at `max_lag=10`, for $n = 730$ and for $n = 88$, the length at which the reduction gives 10. Same bounds. Values 7 to 9 are untested; the release notes say so.
 - The final ratio-or-difference rule has been run on growth (1 and 0 of 40) and on step flags (2, 0, 0, and 1 of 40 not excluded). The other full-screen counts used an earlier rule, so the calibration test is the first complete check of the final one.
+
+#### Two tiers
+
+| Tier | Seeds and settings | Bounds |
+| --- | --- | --- |
+| **Every gate**, inside the standard suite | Seeds 0–9; `max_lag` 14 for the tie shapes and 21 for the trends. All fast tests and the panel test stay. | At most 1 of 10 per case; at most 2 of 40 pooled over the tie shapes; at most 2 of 30 pooled over the trends, per role; trend control at least 6 of 10 |
+| **Full calibration**, pytest marker `calibration` | All 40 seeds, including `max_lag=40` and the small-`max_lag` cases | Every bound in this section |
+
+- The every-gate tier is a regression check, not calibration evidence: with the tie fix off it catches only the counts shape (4 of 10).
+- Full calibration runs on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI.
 
 **Panel, seed 42, final rule.** 7 of 7 at `max_lag` 21 and 40. With growth or decline multiplied into every column: 5 of 7 with removal off, 7 of 7 with it on. On panel seeds 1–8 at `max_lag=21`, `filters_invoiced` was right 4 of 8 (plain, off), 5 of 8 (plain, on), 6 of 8 (trended, off), and 4 of 8 (trended, on).
 
@@ -427,7 +440,8 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 
 **Acceptance criteria:**
 
-- Every test named in this plan exists and passes; slow ones carry the `slow` marker and run in the standard gate. No fixture is regenerated. `uv run python scripts/rebuild_input_screen_fixtures.py --verify` passes.
+- Calibration tests run in the two tiers of section 2.4. The every-gate tier is part of the standard suite; the 40-seed tests carry the `calibration` marker, registered in `pyproject.toml`, and pass on the final release revision and after any trigger listed there.
+- Every test named in this plan exists and passes. No fixture is regenerated. `uv run python scripts/rebuild_input_screen_fixtures.py --verify` passes.
 - Real data are run locally by the analyst with the page's defaults: two public retail datasets (Favorita, Rossmann) and the UCI bike-sharing series. The retail data may not be redistributed; no data file is committed. Section 6 is filled in.
 
 ### Phase 5 — CI
@@ -437,6 +451,7 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 **Acceptance criteria:**
 
 - `ci.yml` gains a site job on Linux x86-64: build the site, then run the Node, parity, and browser tests; it reports M2.
+- The main CI job deselects `calibration` with `-m "not perf_budget and not calibration"`. A scheduled weekly job, which can also be started by hand, runs `uv run pytest -q -ra -n auto -m calibration`.
 - `pages.yml` is separate from `publish-pypi.yml`, whose name is bound to PyPI Trusted Publishing. It builds the wheel and site from one commit, uses actions pinned by full SHA, and starts only by `workflow_dispatch`, so a merge alone publishes nothing.
 - `dependabot.yml` covers npm in `/tests/site`. Pyodide updates are manual, because the pin also lives in `runtime.lock.json`.
 
@@ -453,8 +468,8 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 | `tests/test_input_screen.py::test_intermittent_target_is_flagged_and_capped` | None expected; if it fails, `statistician` reviews before any edit | Its target has repeated values |
 | `tests/test_architecture_boundaries.py` | Add `browser_bridge`; scan `adapters/rendering/` | Renderers must not import the bridge; that folder is not scanned today |
 | `tests/test_import_surface.py` | Add a probe for the bridge | The page depends on these packages staying unloaded |
-| `pyproject.toml` | Version; exclude `site/` and `tests/site/` from the sdist | Release and packaging |
-| `.github/workflows/ci.yml`, `.github/dependabot.yml` | Site job; npm updates | Reviewer items 2, 4, 5 |
+| `pyproject.toml` | Version; exclude `site/` and `tests/site/` from the sdist; register the `calibration` marker | Release, packaging, and test tiers |
+| `.github/workflows/ci.yml`, `.github/dependabot.yml` | Site job; deselect `calibration` in the main job; weekly and manual calibration job; npm updates | Reviewer items 2, 4, 5, 6, 8 |
 | `src/forecastability/_legacy/__init__.py`, `kernels/ksg1_sklearn_kernel.py`, shim comments and docstrings | v0.7.0 becomes v0.8.0 | Runtime warnings name the removal version |
 | `docs/public_api.md`, `docs/reference/versioning.md` | The keyword, two fields, and tiers | Public contract |
 | `README.md`, `CHANGELOG.md`, `RELEASES.md`, `llms.txt`, `CITATION.cff`, `docs/plan/README.md`, `repo_contract.yaml`, `src/forecastability/api/__init__.py` | Release text and version | Contract scripts compare them |
@@ -513,7 +528,7 @@ Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Sp
 | M5 | Trending false alarms by case and role, `max_lag` 10, 21, 40 | section 2.4 | Pending |
 | M6 | Real data with page defaults: verdict counts with trend removal on and off | Not run with the final rules | Pending |
 | M7 | Bytes transferred on a cold visit | 42.2 MB raw | Pending |
-| M8 | Time the slow calibration tests add to the standard gate | – | Pending |
+| M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores | Pending |
 
 ## 7. Risk register
 
@@ -527,4 +542,4 @@ Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Sp
 | R6 | Browsers beyond Chromium fail or run out of memory, mainly on phones. | Privacy tests in Firefox and WebKit; pool capped at 4 with one worker as fallback; the how-to names the browsers tested. | `coder` |
 | R7 | Seven out of seven on seed 42 is read as an accuracy rate. | A note beside the example; reviewer items 1 and 13; the writer's brief repeats the rule. | `documenter` |
 | R8 | Trend removal is not calibrated at small `max_lag`. | The `max_lag=10` test decides. If n = 730 misses its bound, the `max_lag` floor is raised; if only n = 88 misses, the minimum row count is raised. This plan is then amended. | `statistician` |
-| R9 | The calibration tests make the standard gate too slow. | Cases spread over workers; M8 recorded. Seeds and bounds are not cut without the statistician. | `tester` |
+| R9 | The calibration tests make the standard gate too slow. | Two tiers (section 2.4). Every gate runs seeds 0–9 as a regression check. The `calibration` marker runs all 40 seeds and every bound on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI. | `tester` |
