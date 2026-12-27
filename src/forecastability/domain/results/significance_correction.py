@@ -1,4 +1,4 @@
-"""SignificanceCorrectionResult — frozen result for SignificanceCorrectionService (RVH-F03)."""
+"""Significance contracts: correction result and run-level provenance."""
 
 from __future__ import annotations
 
@@ -6,6 +6,71 @@ from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
+
+SignificanceCorrection = Literal["none", "romano_wolf", "bh", "by"]
+SurrogateEstimator = Literal["ksg2", "ksg1_sklearn", "gcmi"]
+
+
+class SignificanceProvenance(BaseModel):
+    """How the significant lags of a run were decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    correction: SignificanceCorrection = Field(
+        description="Multiplicity correction applied across lags; 'none' tests each lag alone."
+    )
+    error_rate: Literal["per_lag", "family_wise", "false_discovery"] = Field(
+        description="Error rate the decision controls."
+    )
+    alpha: float = Field(gt=0.0, lt=1.0, description="Two-sided level of the surrogate band.")
+    upper_tail_rate: float = Field(
+        gt=0.0,
+        lt=1.0,
+        description=(
+            "Nominal rate at which a dependence-free lag (per_lag) or run (family_wise, "
+            "false_discovery) is flagged. Per lag this is alpha / 2, because only the "
+            "upper edge of a two-sided band decides significance."
+        ),
+    )
+    n_surrogates: int = Field(ge=99, description="Surrogates behind each band.")
+    min_attainable_p: float = Field(
+        gt=0.0, description="Smallest Monte-Carlo p-value these surrogates can give, 1 / (B + 1)."
+    )
+    null_model: Literal["phase_randomised"] = Field(
+        default="phase_randomised",
+        description="Surrogate null: keeps the power spectrum, removes nonlinear structure.",
+    )
+    estimator: SurrogateEstimator = Field(
+        description="Estimator of the raw curve, shared by the observed series and all surrogates."
+    )
+
+    @classmethod
+    def for_run(
+        cls,
+        *,
+        correction: SignificanceCorrection,
+        alpha: float,
+        n_surrogates: int,
+        estimator: SurrogateEstimator,
+    ) -> SignificanceProvenance:
+        """Build provenance, deriving the controlled error rate from the correction."""
+        error_rates: dict[
+            SignificanceCorrection, Literal["per_lag", "family_wise", "false_discovery"]
+        ] = {
+            "none": "per_lag",
+            "romano_wolf": "family_wise",
+            "bh": "false_discovery",
+            "by": "false_discovery",
+        }
+        return cls(
+            correction=correction,
+            error_rate=error_rates[correction],
+            alpha=alpha,
+            upper_tail_rate=alpha / 2.0 if correction == "none" else alpha,
+            n_surrogates=n_surrogates,
+            min_attainable_p=1.0 / (n_surrogates + 1),
+            estimator=estimator,
+        )
 
 
 class SignificanceCorrectionResult(BaseModel):
@@ -16,7 +81,7 @@ class SignificanceCorrectionResult(BaseModel):
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
-    correction: Literal["romano_wolf", "bh", "by", "none"] = Field(
+    correction: SignificanceCorrection = Field(
         description=(
             "Correction method applied. "
             "'romano_wolf': step-down FWER control (max-statistic null). "

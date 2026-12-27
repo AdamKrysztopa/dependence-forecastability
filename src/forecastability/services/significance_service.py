@@ -8,12 +8,13 @@ from typing import cast
 
 import numpy as np
 
+from forecastability.domain.results.significance_correction import SignificanceCorrection
 from forecastability.metrics import _scale_series
 from forecastability.metrics.scorers import DependenceScorer, ScorerInfo
 from forecastability.services.diagnostics.predictive_information_gain import (
     compute_predictive_information_gain_curve,
 )
-from forecastability.services.diagnostics.surrogates import phase_surrogates
+from forecastability.services.diagnostics.surrogates import bands_from_surrogates, phase_surrogates
 from forecastability.services.partial_curve_service import (
     _compute_partial_curve_prescaled,
 )
@@ -47,6 +48,8 @@ def compute_significance_bands_generic(
     min_pairs: int,
     n_jobs: int,
     lag_range: tuple[int, int] | None = None,
+    alpha: float = 0.05,
+    correction: SignificanceCorrection = "none",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute surrogate significance bands for any scorer.
 
@@ -67,6 +70,9 @@ def compute_significance_bands_generic(
         lag_range: Optional inclusive lag bounds passed to curve computation.
             ``None`` preserves legacy ``1..max_lag`` behavior. Use
             ``(0, max_lag)`` to include a lag-0 surrogate band.
+        alpha: Two-sided level of the band; the upper tail is ``alpha / 2``.
+        correction: Multiplicity correction across the evaluated lags. Lags it
+            rejects get an upper band of ``+inf``.
 
     Returns:
         ``(lower_band, upper_band)`` arrays aligned to the evaluated lag range.
@@ -77,6 +83,8 @@ def compute_significance_bands_generic(
         raise ValueError(f"max_lag must be >= 0, got {max_lag}")
     if min_pairs < 1:
         raise ValueError(f"min_pairs must be >= 1, got {min_pairs}")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
     _validate_n_jobs(n_jobs)
     if exog is not None and exog.shape != series.shape:
         raise ValueError("exog must match series shape for significance bands")
@@ -94,26 +102,21 @@ def compute_significance_bands_generic(
     scaled_exog = _scale_series(exog) if exog is not None else None
     exog_present = exog is not None
 
-    def _eval_raw(idx: int) -> np.ndarray:
-        seed = random_state + idx + 1
-        scaled_surr = _scale_series(surr[idx])
-        predictor = scaled_exog if scaled_exog is not None else scaled_surr
-        return _compute_raw_curve_prescaled(
-            scaled_surr,
-            predictor,
-            max_lag,
-            bivariate_scorer,
-            min_pairs=min_pairs,
-            random_state=seed,
-            lag_range=lag_range,
-        )
-
-    def _eval_partial(idx: int) -> np.ndarray:
-        seed = random_state + idx + 1
-        scaled_surr = _scale_series(surr[idx])
-        predictor = scaled_exog if scaled_exog is not None else scaled_surr
+    def _curve(target: np.ndarray, seed: int) -> np.ndarray:
+        scaled_target = _scale_series(target)
+        predictor = scaled_exog if scaled_exog is not None else scaled_target
+        if which == "raw":
+            return _compute_raw_curve_prescaled(
+                scaled_target,
+                predictor,
+                max_lag,
+                bivariate_scorer,
+                min_pairs=min_pairs,
+                random_state=seed,
+                lag_range=lag_range,
+            )
         return _compute_partial_curve_prescaled(
-            scaled_surr,
+            scaled_target,
             predictor,
             max_lag,
             bivariate_scorer,
@@ -123,7 +126,8 @@ def compute_significance_bands_generic(
             lag_range=lag_range,
         )
 
-    eval_fn = _eval_raw if which == "raw" else _eval_partial
+    def eval_fn(idx: int) -> np.ndarray:
+        return _curve(surr[idx], random_state + idx + 1)
 
     n_surr = surr.shape[0]
     result = np.empty((n_surr, curve_size), dtype=float)
@@ -135,9 +139,12 @@ def compute_significance_bands_generic(
             for i, row in enumerate(pool.map(eval_fn, range(n_surr))):
                 result[i] = row
 
-    lower = np.percentile(result, 2.5, axis=0)
-    upper = np.percentile(result, 97.5, axis=0)
-    return lower, upper
+    return bands_from_surrogates(
+        result,
+        alpha=alpha,
+        correction=correction,
+        observed=lambda: _curve(series, random_state),
+    )
 
 
 def compute_significance_bands_transfer_entropy(

@@ -9,7 +9,12 @@ from typing import Any
 
 import numpy as np
 
-from forecastability.metrics.metrics import _scale_series, compute_ami
+from forecastability.domain.results.significance_correction import SignificanceProvenance
+from forecastability.metrics.metrics import (
+    _scale_series,
+    compute_ami,
+    resolve_ami_estimator,
+)
 from forecastability.ports import CheckpointPort, EventEmitterPort
 from forecastability.services.complexity_band_service import build_complexity_band
 from forecastability.services.diagnostics.spectral_utils import compute_normalised_psd
@@ -37,6 +42,7 @@ from forecastability.triage.readiness import assess_readiness
 from forecastability.triage.router import plan_method
 from forecastability.triage.theoretical_limit_diagnostics import TheoreticalLimitDiagnostics
 from forecastability.use_cases.analyzer import (
+    SIGNIFICANCE_ALPHA,
     AnalyzeResult,
     ForecastabilityAnalyzer,
     ForecastabilityAnalyzerExog,
@@ -157,12 +163,14 @@ def _run_compute(
         analyzer_exog = ForecastabilityAnalyzerExog(
             n_surrogates=request.n_surrogates,
             random_state=request.random_state,
+            significance_correction=request.significance_correction,
         )
         return analyzer_exog.analyze(
             request.series,
             request.max_lag,
             exog=request.exog,
             compute_surrogates=method_plan.compute_surrogates,
+            n_jobs=request.n_jobs,
         )
 
     compute_surrogates = route == "univariate_with_significance"
@@ -175,11 +183,13 @@ def _run_compute(
     analyzer = ForecastabilityAnalyzer(
         n_surrogates=request.n_surrogates,
         random_state=request.random_state,
+        significance_correction=request.significance_correction,
     )
     return analyzer.analyze(
         request.series,
         request.max_lag,
         compute_surrogates=compute_surrogates,
+        n_jobs=request.n_jobs,
     )
 
 
@@ -554,6 +564,19 @@ def run_triage(
     except Exception:
         pass  # experimental — never crashes triage
 
+    significance: SignificanceProvenance | None = None
+    if method_plan.compute_surrogates:
+        significance = SignificanceProvenance.for_run(
+            correction=request.significance_correction,
+            alpha=SIGNIFICANCE_ALPHA,
+            n_surrogates=request.n_surrogates,
+            estimator=(
+                "ksg1_sklearn"
+                if method_plan.route == "exogenous" and request.exog is not None
+                else resolve_ami_estimator(request.series)
+            ),
+        )
+
     return TriageResult(
         request=request,
         readiness=readiness,
@@ -568,4 +591,5 @@ def run_triage(
         extended_forecastability_analysis=extended_forecastability_analysis,
         complexity_band=complexity_band,
         largest_lyapunov_exponent=largest_lyapunov_exponent,
+        significance=significance,
     )
