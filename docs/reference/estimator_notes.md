@@ -9,10 +9,10 @@ What the numbers are, how significance is decided, and where the estimates stop 
 | --- | --- | --- |
 | `run_triage`, `compute_ami` | AMI | KSG, second algorithm (`ksg2`): Chebyshev distance, median over 3, 5, and 8 neighbours |
 | `run_triage`, `compute_pami_linear_residual` | pAMI | The same, on linear residuals |
-| `run_input_screen`, `run_covariant_analysis` | cross-AMI, cross-pAMI | KSG, first algorithm, from scikit-learn (`ksg1_sklearn`): 8 neighbours |
+| `run_input_screen`, `run_covariant_analysis`, `run_triage` with `exog` | cross-AMI, cross-pAMI | KSG, first algorithm, from scikit-learn (`ksg1_sklearn`): 8 neighbours |
 | `compute_ami` on a tie-heavy series | AMI | Gaussian-copula MI (`gcmi`), when fewer than 10% of the values are distinct |
 
-`ksg2` and `ksg1_sklearn` differ by a few percent on typical inputs. Do not compare a cross-AMI with an AMI to that precision. `TriageResult.significance.estimator` and `InputScreenResult.significance.estimator` name the estimator of a run.
+`ksg2` and `ksg1_sklearn` can differ by 15–20% when the dependence is weak or moderate, and by a few percent when it is strong. Do not compare a cross-AMI with an AMI to that precision. `TriageResult.significance.estimator` and `InputScreenResult.significance.estimator` name the estimator of a run.
 
 ## Units
 
@@ -42,8 +42,8 @@ Phase randomisation keeps the power spectrum, and with it the linear autocorrela
 
 | Surface | What a significant lag means |
 | --- | --- |
-| `run_triage` | More dependence at this lag than a linear Gaussian process with the same spectrum would show |
-| `run_input_screen` | More dependence on this driver than on an unrelated target with the same autocorrelation |
+| `run_triage` without `exog` | More dependence at this lag than a linear Gaussian process with the same spectrum would show |
+| `run_input_screen`, `run_triage` with `exog` | More dependence on this driver than on an unrelated target with the same autocorrelation |
 
 > [!IMPORTANT]
 > For a single series, a purely linear process such as AR(1) can have a large AMI and few significant lags: its surrogates have the same linear memory. The bands of `run_triage` detect structure beyond the spectrum. They do not say that the series cannot be forecast.

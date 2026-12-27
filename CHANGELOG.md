@@ -28,18 +28,17 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Changed
 
-- **One default result changes.** For a series with fewer than 10% distinct values, the AMI bands now score the surrogates with the same Gaussian-copula estimator as the series. Before, the two used different estimators and the comparison was not valid. All other default results are identical to v0.5.1.
-- Intermittent and lumpy series get an additional readiness warning, planning note, and routing caution.
-- Surrogate workers use joblib's loky backend instead of a process pool. A script without an `if __name__ == "__main__"` guard now works. With 99 surrogates on the reference series, the old pool took 4.5 s, loky 2.1–2.4 s, serial 5.4 s, and four threads 1.8 s; with 999, the pool took 10.5 s, loky 8.6 s, and threads 17.1 s.
+- **One default result changes.** For a series with fewer than 10% distinct values, the AMI bands now score the surrogates with the same Gaussian-copula estimator as the series. Before, the two used different estimators and the comparison was not valid. All other default numeric results are identical to v0.5.1.
+- For intermittent and lumpy series the readiness status is now `warning`, and planning and routing add a caution.
 - The reference triage (1000 points, 24 lags, 99 surrogates) takes 3.2 s instead of 4.9 s, about 1.5 times faster, with identical curves. `import forecastability` takes about half as long, because scikit-learn, matplotlib, and `scipy.stats` load on first use.
-- Settings hold API keys as `SecretStr`; read them with `.get_secret_value()`.
-- The HTTP API rejects requests above 10,000 observations, 200 lags, or 1,999 surrogates with status 422. The limits are settings.
 - The deprecated import paths announced for removal in v0.6.0 stay until v0.7.0.
 
 ### Fixed
 
 - The documentation said that `run_triage` corrects for multiple lags by default. It does not, and did not in v0.5.x: each lag is tested alone. The pages now say so.
-- A top-level `run_triage` call in a plain script failed on platforms that start workers with `spawn`.
+- A top-level `run_triage` call in a plain script failed on platforms that start workers with `spawn`. Workers now use joblib's loky backend, which also works without an `if __name__ == "__main__"` guard. With 99 surrogates on the reference series, the old pool took 4.5 s, loky 2.1–2.4 s, serial 5.4 s, and four threads 1.8 s; with 999, the pool took 10.5 s, loky 8.6 s, and threads 17.1 s.
+- Settings hold API keys as `SecretStr`; read them with `.get_secret_value()`.
+- The HTTP API rejects requests above 10,000 observations, 200 lags, or 1,999 surrogates with status 422. The limits are settings.
 - The Tigramite adapters no longer change the global NumPy random state.
 - `joblib` and `threadpoolctl` are declared dependencies.
 - `bh` and `by` warn when there are too few surrogates to flag any single lag.

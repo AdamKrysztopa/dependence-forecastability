@@ -58,14 +58,14 @@ def _eval_surrogate(
     )
 
 
-def _thread_limit(cpu_count: int) -> int:
+def _thread_limit() -> int:
     """Return the BLAS/OpenMP thread count in force in this process."""
     from threadpoolctl import threadpool_info
 
     variables = (os.environ.get(name, "") for name in _THREAD_VARIABLES)
     limits = [int(value) for value in variables if value.isdigit() and int(value) > 0]
     limits += [library["num_threads"] for library in threadpool_info()]
-    return min(limits, default=cpu_count)
+    return min(limits, default=os.cpu_count() or 1)
 
 
 def map_in_workers(
@@ -81,13 +81,13 @@ def map_in_workers(
     """
     if n_jobs == 1:
         return [evaluate(item) for item in items]
-    from joblib import Parallel, delayed, parallel_config
+    from joblib import Parallel, cpu_count, delayed, parallel_config
 
-    cpu_count = os.cpu_count() or 1
-    n_workers = min(cpu_count if n_jobs == -1 else n_jobs, len(items))
+    # joblib's count respects container and affinity limits; os.cpu_count() does not.
+    n_workers = min(cpu_count() if n_jobs == -1 else n_jobs, len(items))
     # Same BLAS thread count as the parent: threaded BLAS reductions round
     # differently per thread count, which would break serial/parallel identity.
-    with parallel_config(backend="loky", inner_max_num_threads=_thread_limit(cpu_count)):
+    with parallel_config(backend="loky", inner_max_num_threads=_thread_limit()):
         return list(Parallel(n_jobs=n_workers)(delayed(evaluate)(item) for item in items))
 
 

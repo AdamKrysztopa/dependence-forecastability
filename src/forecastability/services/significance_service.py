@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import pickle
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import cast
@@ -42,12 +41,16 @@ def _validate_n_jobs(n_jobs: int) -> None:
         raise ValueError("n_jobs must be -1 or >= 1")
 
 
-def _is_picklable(scorer: DependenceScorer) -> bool:
-    try:
-        pickle.dumps(scorer)
-    except (pickle.PicklingError, AttributeError, TypeError):
-        return False
-    return True
+def _runs_in_a_worker(scorer: DependenceScorer) -> bool:
+    """Whether a worker process is sure to score like this process.
+
+    A worker imports the scorer's module afresh. A caller's module may not be
+    importable there, or may hold state set at run time, so only this package's
+    module-level functions qualify.
+    """
+    module = getattr(scorer, "__module__", None) or ""
+    name = getattr(scorer, "__qualname__", "<locals>")
+    return module.startswith("forecastability.") and "<locals>" not in name
 
 
 def _score_curve(
@@ -104,8 +107,8 @@ def compute_significance_bands_generic(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute surrogate significance bands for any scorer.
 
-    Nonlinear scorers run in worker processes, because threads give kNN scorers no
-    speed-up. Cheap scorers, and scorers that cannot be pickled, use threads.
+    This package's own nonlinear scorers run in worker processes, because threads
+    give kNN scorers no speed-up. Cheap scorers and custom scorers use threads.
 
     Args:
         series: Cached time series (target).
@@ -156,10 +159,10 @@ def compute_significance_bands_generic(
         lag_range=lag_range,
     )
     items = [(surr[idx], random_state + idx + 1) for idx in range(n_surrogates)]
-    if n_jobs == 1 or (info.family == "nonlinear" and _is_picklable(bivariate_scorer)):
+    if n_jobs == 1 or (info.family == "nonlinear" and _runs_in_a_worker(bivariate_scorer)):
         rows = map_in_workers(curve, items, n_jobs=n_jobs)
     else:
-        # Cheap scorers do not repay worker start-up, and closures cannot be pickled.
+        # Cheap scorers do not repay the start of a worker.
         n_workers = (os.cpu_count() or 1) if n_jobs == -1 else n_jobs
         with ThreadPoolExecutor(max_workers=min(n_workers, n_surrogates)) as pool:
             rows = list(pool.map(curve, items))

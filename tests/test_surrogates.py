@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 
 from forecastability.diagnostics import surrogates as surrogates_module
 from forecastability.diagnostics.surrogates import compute_significance_bands, phase_surrogates
+from forecastability.metrics.scorers import ScorerInfo
 from forecastability.services.diagnostics.surrogates import map_in_workers
+from forecastability.services.significance_service import compute_significance_bands_generic
 from forecastability.utils.datasets import generate_sine_wave
 
 
@@ -144,3 +148,31 @@ def test_workers_keep_the_thread_cap_of_the_caller(monkeypatch: pytest.MonkeyPat
         return np.array([int(os.environ["OMP_NUM_THREADS"])])
 
     assert [int(cap[0]) for cap in map_in_workers(worker_cap, [0, 1], n_jobs=2)] == [1, 1]
+
+
+_SCALE = 1.0
+
+
+def _scaled_correlation(past: np.ndarray, future: np.ndarray, *, random_state: int = 0) -> float:
+    del random_state
+    return _SCALE * abs(float(np.corrcoef(past, future)[0, 1]))
+
+
+def test_custom_scorer_keeps_its_run_time_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A worker process would import this module afresh and score with ``_SCALE == 1``."""
+    monkeypatch.setattr(sys.modules[__name__], "_SCALE", 10.0)
+    info = ScorerInfo("scaled", _scaled_correlation, "nonlinear", "test scorer")
+
+    def upper(n_jobs: int) -> np.ndarray:
+        return compute_significance_bands_generic(
+            generate_sine_wave(n_samples=120, random_state=1),
+            99,
+            7,
+            2,
+            info,
+            "raw",
+            min_pairs=30,
+            n_jobs=n_jobs,
+        )[1]
+
+    assert np.array_equal(upper(1), upper(2))

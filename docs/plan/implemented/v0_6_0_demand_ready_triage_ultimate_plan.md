@@ -6,7 +6,7 @@
 **Audience:** Maintainer, reviewer, statistician reviewer, Jr. developer
 **Target release:** `0.6.0` — headline minor release; standalone
 **Current released version:** `0.6.0`
-**Branch:** `release/next-paper-celebration`
+**Branch:** `feat/v0.6.0-demand-ready-triage`
 **Status:** Implemented; publication awaits maintainer approval (Phase 6, step 9)
 **Last reviewed:** 2026-12-27
 

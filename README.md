@@ -47,11 +47,11 @@ if __name__ == "__main__":
 | units_commissioned | Published late (3) | 10–21 | 12 | 0.063 | 91% | Use | Adds to the target's own history |
 
 Invoices correlate with demand at 0.98 and still add nothing: a forecast made
-seven days ahead already has the older demand they repeat. The screen checks
-three things for each driver: which lags are known when the forecast is made,
-whether the signal is significant, and how much of it is left after the target's
-own history. It is a pre-modeling screen, not a back-test, and it does not
-establish cause. See
+seven days ahead already has the older demand they repeat. For each driver the
+screen checks which lags are known when the forecast is made and whether the
+signal is significant. For a driver that is not known in advance, it also
+measures how much of the signal is left after the target's own history. It is a
+pre-modeling screen, not a back-test, and it does not establish cause. See
 [Screen candidate drivers](docs/how-to/screen_candidate_drivers.md).
 
 It is **not another forecasting library**.  
