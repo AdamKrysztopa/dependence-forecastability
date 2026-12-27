@@ -9,7 +9,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
-## [0.7.0] - [[DATE]]
+## [0.7.0] - 2026-12-27
 
 > **v0.7.0 — Screen it in your browser.** You can now screen inputs without
 > uploading your table. This release also fixes a problem with repeated target

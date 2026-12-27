@@ -7,7 +7,7 @@
 **Target release:** `0.7.0` — headline minor release; standalone
 **Current released version:** `0.6.0`
 **Branch:** `feat/v0.7.0-screen-in-browser`
-**Status:** Signed off by `statistician` and `software_architect` (2026-12-27); implementation in progress
+**Status:** Implemented; awaiting owner sign-off for publication
 **Last reviewed:** 2026-12-27
 
 > [!IMPORTANT]
@@ -21,9 +21,9 @@
 
 **Companion refs:**
 
-- [v0.6.0 — Demand-Ready Triage](implemented/v0_6_0_demand_ready_triage_ultimate_plan.md) — shipped before
-- [v0.5.1 — Finish the Hexagonal Migration](implemented/v0_5_1_finish_hex_migration_plan.md) — layer graph and boundary tests
-- [planning_template.md](planning_template.md) and [acceptance_criteria.md](acceptance_criteria.md) — structure and invariants
+- [v0.6.0 — Demand-Ready Triage](v0_6_0_demand_ready_triage_ultimate_plan.md) — shipped before
+- [v0.5.1 — Finish the Hexagonal Migration](v0_5_1_finish_hex_migration_plan.md) — layer graph and boundary tests
+- [planning_template.md](../planning_template.md) and [acceptance_criteria.md](../acceptance_criteria.md) — structure and invariants
 
 **Builds on:**
 
