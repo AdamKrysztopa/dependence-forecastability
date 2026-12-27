@@ -179,6 +179,7 @@ export function createRuler(container, names, onChange) {
     return { name, row, select, delay, delayField, track, sentence, warning };
   });
 
+  const forecastNote = element("p", { class: "help ruler-note", role: "status" });
   container.replaceChildren(
     element("div", {
       class: "ruler",
@@ -188,6 +189,7 @@ export function createRuler(container, names, onChange) {
           class: "ruler-rows", role: "list", "aria-label": strings.rulerLabel,
           children: rows.map(({ row }) => row),
         }),
+        forecastNote,
       ],
     }),
   );
@@ -201,6 +203,10 @@ export function createRuler(container, names, onChange) {
       const longest = Math.max(0, ...delays);
       const span = Math.max(Math.ceil(horizon * 2.6), Math.ceil((horizon + longest) * 1.25), 4);
       drawAxis(axisTrack, horizon, span);
+      const forecastOnly = inputs.some(({ name }) => options.get(name).role === "forecast_proxy");
+      const note = forecastOnly ? strings.forecastOnlyNote : "";
+      // Written only on a change, or a screen reader would repeat it after every edit.
+      if (forecastNote.textContent !== note) forecastNote.textContent = note;
       for (const row of rows) {
         row.row.hidden = row.name === target;
         if (row.row.hidden) continue;

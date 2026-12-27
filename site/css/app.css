@@ -235,6 +235,7 @@ input[type="number"] { width: 88px; padding: 0 8px; font-variant-numeric: tabula
 .ruler-delay { display: inline-flex; align-items: center; gap: 6px; }
 .ruler-delay input[type="number"] { width: 64px; }
 .ruler-warning { grid-column: 1 / -1; padding-bottom: 8px; color: var(--ink); font-size: 13px; }
+.ruler-note:not(:empty) { margin-top: 12px; }
 .ruler-row.is-skipped .ruler-name { color: var(--muted); font-weight: 400; }
 
 .ruler-text, .strip-text { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }

@@ -228,6 +228,11 @@ test("availability options reach the request", async () => {
 
   await page.evaluate(() => { window.engineCalls = []; });
   const choose = (name, option) => availability(page, name).selectOption({ label: strings.availabilityOptions[option] });
+  const noteAfter = async (option) => {
+    await choose("forecast", option);
+    return page.locator("#ruler").getByRole("status").textContent();
+  };
+  assert.deepEqual([await noteAfter("forecast_proxy"), await noteAfter("past_only")], [strings.forecastOnlyNote, ""]);
   await choose("advance", "known_future");
   await choose("forecast", "forecast_proxy");
   await choose("past", "past_only");

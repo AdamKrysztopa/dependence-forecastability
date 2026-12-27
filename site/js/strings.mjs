@@ -64,6 +64,7 @@ export const strings = {
   },
   outOfReachLimit: "The latest value you can use is {lag} rows back. The page can only look back {maximum} rows.",
   outOfReach: "The latest value you can use is {lag} rows back. The test only goes back {maxLag} rows. Under Advanced, set the largest lag to at least {lag}.",
+  forecastOnlyNote: "For an input you only have as a forecast, the screen tests only the actual values you’d know when making your forecast. It can’t tell you how good a forecast of the input would be. To see the best case, try the same input once with “Known in advance”.",
   trendLabel: "Remove slow trends before testing",
   trendHelp: "Two columns can look related just because both grow over time. To account for this, the page compares each value with its column’s average over the last {window} rows. It leaves yes/no inputs and other inputs with few distinct values unchanged.",
   advancedLabel: "Advanced",
