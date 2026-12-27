@@ -1,5 +1,5 @@
 <!-- type: how-to -->
-<!-- Last verified against current workflows: 2026-05-05 -->
+<!-- Last verified against current workflows: 2026-12-27 -->
 
 # PyPI Publication Flow
 
@@ -22,21 +22,22 @@ The workflow syncs development dependencies with extras and runs:
 
 ```bash
 uv run ruff check .
+uv run ruff format --check .
 uv run ty check
-uv run pytest -q -ra -n auto
+uv run pytest -q -ra -n auto -m "not perf_budget"
 uv build
 uvx twine@7.0.0 check dist/*
 ```
 
-It then smoke-installs the built wheel with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs in the isolated environment.
+The `wheel-smoke` job then installs the built wheel on Python 3.11 and 3.14 with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs in the isolated environment.
 
 ### `publish-pypi`
 
-The publish job downloads the built artifacts and runs `pypa/gh-action-pypi-publish@release/v1` in the `pypi` environment with `id-token: write`.
+The publish job downloads the built artifacts and runs `pypa/gh-action-pypi-publish`, pinned to a commit SHA, in the `pypi` environment with `id-token: write`.
 
 ### `verify-published-release`
 
-After publishing, the workflow runs:
+`github-release` first publishes the GitHub release from the same artifacts. The workflow then runs:
 
 ```bash
 uv run python scripts/check_published_release.py \
@@ -57,8 +58,9 @@ Use these commands to match the publish workflow locally and include the lag-awa
 ```bash
 uv sync --dev --all-extras
 uv run ruff check .
+uv run ruff format --check .
 uv run ty check
-uv run pytest -q -ra -n auto
+uv run pytest -q -ra -n auto -m "not perf_budget"
 uv build
 uvx twine@7.0.0 check dist/*
 uv run python scripts/rebuild_lag_aware_mod_mrmr_regression_fixtures.py --verify
