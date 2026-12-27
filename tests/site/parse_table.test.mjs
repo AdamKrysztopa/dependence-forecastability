@@ -56,9 +56,9 @@ test("thousands separators", () => {
 
 test("ambiguous number format stops", () => {
   fails("sales\tprice\n980\t1\n1,234\t2\n", "ambiguous_number_format", {
-    column: "sales", row: 3, value: "1,234", small: 1.234, large: 1234,
+    column: "sales", row: 2, value: "1,234", small: 1.234, large: 1234,
   });
-  fails("sales\tprice\n1.234\t1\n", "ambiguous_number_format", { column: "sales", row: 2 });
+  fails("sales\tprice\n1.234\t1\n", "ambiguous_number_format", { column: "sales", row: 1 });
 });
 
 test("another column or a leading zero settles the number format", () => {
@@ -69,17 +69,17 @@ test("another column or a leading zero settles the number format", () => {
 });
 
 test("one column with two number formats stops", () => {
-  fails("a\tb\n1.5\t1\n2,5\t1\n", "mixed_number_format", { column: "a", row: 3, value: "2,5" });
+  fails("a\tb\n1.5\t1\n2,5\t1\n", "mixed_number_format", { column: "a", row: 2, value: "2,5" });
 });
 
 test("date column with gaps, duplicates or wrong order stops", () => {
   const table = (...dates) => lines("day\ta\tb", ...dates.map((d) => `${d}\t1\t2`));
-  fails(table("2024-01-01", "2024-01-02", "2024-01-03", "2024-01-05"), "date_gap", { column: "day", row: 5 });
-  fails(table("2024-01-01", "2024-01-02", "2024-01-02"), "date_duplicate", { column: "day", row: 4 });
-  fails(table("2024-01-03", "2024-01-02", "2024-01-01"), "date_order", { column: "day", row: 3 });
-  fails(table("2024-01-01", "", "2024-01-03"), "date_missing", { column: "day", row: 3 });
-  fails(table("2024-02-28", "2024-02-29", "2024-02-30"), "date_invalid", { column: "day", row: 4 });
-  fails(table("2024-01-01", "2024-02-01", "2024-04-01", "2024-05-01"), "date_gap", { row: 4 });
+  fails(table("2024-01-01", "2024-01-02", "2024-01-03", "2024-01-05"), "date_gap", { column: "day", row: 4 });
+  fails(table("2024-01-01", "2024-01-02", "2024-01-02"), "date_duplicate", { column: "day", row: 3 });
+  fails(table("2024-01-03", "2024-01-02", "2024-01-01"), "date_order", { column: "day", row: 2 });
+  fails(table("2024-01-01", "", "2024-01-03"), "date_missing", { column: "day", row: 2 });
+  fails(table("2024-02-28", "2024-02-29", "2024-02-30"), "date_invalid", { column: "day", row: 3 });
+  fails(table("2024-01-01", "2024-02-01", "2024-04-01", "2024-05-01"), "date_gap", { row: 3 });
 });
 
 test("date formats", () => {
@@ -92,8 +92,8 @@ test("date formats", () => {
   assert.deepEqual(dates("2024-01-31", "2024-02-29", "2024-03-31").length, 3);
   assert.deepEqual(dates("2024-01-01 00:00", "2024-01-01 01:00"), ["2024-01-01 00:00", "2024-01-01 01:00"]);
   assert.deepEqual(dates("2024-01-01 00:00:00", "2024-01-08 00:00:00"), ["2024-01-01", "2024-01-08"]);
-  fails("day\ta\tb\n01/02/2024\t1\t2\n02/02/2024\t1\t2", "date_ambiguous", { column: "day", row: 2 });
-  fails("day\ta\tb\n13/02/2024\t1\t2\n02/14/2024\t1\t2", "date_invalid", { row: 3 });
+  fails("day\ta\tb\n01/02/2024\t1\t2\n02/02/2024\t1\t2", "date_ambiguous", { column: "day", row: 1 });
+  fails("day\ta\tb\n13/02/2024\t1\t2\n02/14/2024\t1\t2", "date_invalid", { row: 2 });
 });
 
 test("xlsx file is refused with instructions", async () => {
@@ -138,7 +138,7 @@ test("text, empty and second date columns are reported as ignored", () => {
   assert.deepEqual(table.ignored.map(({ name, reason }) => [name, reason]), [
     ["shop", "text"], ["note", "empty"], ["shipped", "second_date"], ["c", "mixed"],
   ]);
-  assert.equal(table.ignored[3].row, 3);
+  assert.equal(table.ignored[3].row, 2);
 });
 
 test("signs, percentages, currency and exponents", () => {
@@ -149,9 +149,9 @@ test("signs, percentages, currency and exponents", () => {
 });
 
 test("header problems stop", () => {
-  fails("2024-01-01\t1\t2\n2024-01-02\t3\t4", "header_required", { row: 1 });
-  fails("a\ta\n1\t2", "duplicate_name", { column: "a", row: 1 });
-  fails("a\t\tb\n1\t2\t3", "header_missing", { row: 1, position: 2, previous: "a" });
+  fails("2024-01-01\t1\t2\n2024-01-02\t3\t4", "header_required", {});
+  fails("a\ta\n1\t2", "duplicate_name", { column: "a" });
+  fails("a\t\tb\n1\t2\t3", "header_missing", { position: 2, previous: "a" });
 });
 
 test("tables that cannot be screened stop", () => {
@@ -159,7 +159,7 @@ test("tables that cannot be screened stop", () => {
   fails("sales\n1\n2", "one_column");
   fails("a\tb", "no_rows");
   fails("sales\tshop\n1\tNorth", "too_few_numeric_columns", { count: 1 });
-  fails("a,b\n1,5,2,5\n", "row_too_long", { row: 2, expected: 2 });
+  fails("a,b\n1,5,2,5\n", "row_too_long", { row: 1, expected: 2 });
   fails('a,b\n"1,2\n', "unclosed_quote", { row: 2 });
 });
 

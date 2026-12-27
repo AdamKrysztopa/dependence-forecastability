@@ -116,6 +116,7 @@ h2:focus { outline: none; }
 .masthead .lead + .lead { margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .masthead .actions { margin-top: 24px; }
+.masthead .run-status { margin: 12px 0 0; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; }
 
 /* Controls */
@@ -403,7 +404,6 @@ progress:indeterminate::-moz-progress-bar { background: var(--muted); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .verdicts tbody tr { animation: arrive 160ms ease-out; }
-  .verdicts .is-pending { animation: none; }
+  .verdicts .is-new { animation: arrive 160ms ease-out; }
   @keyframes arrive { from { opacity: 0; } }
 }

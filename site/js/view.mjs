@@ -53,7 +53,7 @@ export function renderSheet(container, table) {
   };
 
   const letters = element("tr", { "aria-hidden": "true", children: [element("td", { class: "sheet-corner" })] });
-  const names = element("tr", { children: [element("th", { class: "sheet-row", scope: "row", text: "1" })] });
+  const names = element("tr", { children: [element("td", { class: "sheet-corner" })] });
   layout.forEach((column, index) => {
     const quiet = column.kind === "ignored" ? " is-ignored" : "";
     letters.append(element("td", { class: "sheet-letter", text: columnLetter(index) }));
@@ -67,7 +67,7 @@ export function renderSheet(container, table) {
   const body = element("tbody");
   for (let row = 0; row < shown; row += 1) {
     const line = element("tr", {
-      children: [element("th", { class: "sheet-row", scope: "row", text: String(row + 2) })],
+      children: [element("th", { class: "sheet-row", scope: "row", text: String(row + 1) })],
     });
     for (const column of layout) {
       const text = cellText(column, row);
@@ -309,12 +309,13 @@ const formatCorrelation = (value) => value.toFixed(2).replace("-", "\u2212");
  * Draw a TableScreenView, complete or partial.
  *
  * options.example  ExampleTable: adds the known answers.
- * options.pending  input names still running.
- * options.seconds  run time for the footer.
+ * options.pending  input names without a verdict yet.
+ * options.stopped  whether the pending inputs will stay without one.
+ * options.timing   { total, engine } in seconds, for the footer.
  * options.actions  { downloadChecklist, downloadResult, copyCall }
  */
 export function renderResult(container, view, options = {}) {
-  const { example = null, pending = [], seconds = null, actions = null } = options;
+  const { example = null, pending = [], stopped = false, timing = null, actions = null } = options;
   const children = [];
   if (view.status === "refused") {
     children.push(
@@ -324,7 +325,7 @@ export function renderResult(container, view, options = {}) {
   } else {
     children.push(
       element("p", { class: "help", text: strings.verdictMeaning }),
-      verdictTable(view, example, pending), stripKey(),
+      verdictTable(view, { example, pending, stopped, earlier: shownRows(container) }), stripKey(),
     );
     if (example) children.push(element("p", { class: "message", text: strings.exampleNote }));
     if (view.withheld.length) children.push(withheldSection(view.withheld));
@@ -334,13 +335,20 @@ export function renderResult(container, view, options = {}) {
   }
   if (!pending.length) {
     if (actions) children.push(actionRow(view, actions));
-    children.push(footer(view, seconds));
+    children.push(footer(view, view.status === "refused" ? null : timing));
   }
   container.classList.add("result");
   container.replaceChildren(...children);
 }
 
-function verdictTable(view, example, pending) {
+/** Rows already on the page: input name -> whether its details are open. */
+function shownRows(container) {
+  return new Map([...container.querySelectorAll(".verdicts tr[data-input]")].map((row) => [
+    row.dataset.input, row.querySelector("details").open,
+  ]));
+}
+
+function verdictTable(view, { example, pending, stopped, earlier }) {
   const answers = example && new Map(example.drivers.map((driver) => [driver.name, driver]));
   const heads = [
     strings.tableInput, strings.tableAvailability, strings.tableVerdict, strings.tableReason,
@@ -362,12 +370,12 @@ function verdictTable(view, example, pending) {
   const rows = view.rows.map((row) => {
     const detail = evidence.get(row.driver);
     const line = element("tr", {
-      role: "row",
+      role: "row", "data-input": row.driver, class: earlier.has(row.driver) ? null : "is-new",
       children: [
         nameCell(row.driver),
         cell(1, "cell-known", element("span", { text: row.availability_text })),
         cell(2, "cell-verdict", verdictChip(row.verdict, row.verdict_label)),
-        cell(3, "cell-reason", reasonBlock(row, detail, screen)),
+        cell(3, "cell-reason", reasonBlock(row, detail, screen, earlier.get(row.driver))),
         cell(4, "cell-signal", signalStrip({
           evidence: detail.evidence, horizon: screen.horizon, maxLag: screen.max_lag, scale,
         })),
@@ -378,12 +386,14 @@ function verdictTable(view, example, pending) {
     return line;
   });
   for (const name of pending) {
-    rows.push(element("tr", {
+    const line = element("tr", {
       role: "row", class: "is-pending",
       children: [nameCell(name), element("td", {
-        role: "cell", colspan: heads.length - 1, text: strings.pendingInput,
+        role: "cell", colspan: 5, text: stopped ? strings.pendingStopped : strings.pendingInput,
       })],
-    }));
+    });
+    if (answers) line.append(cell(6, "cell-answer", ...answerParts(answers.get(name))));
+    rows.push(line);
   }
 
   return element("table", {
@@ -403,18 +413,19 @@ function verdictTable(view, example, pending) {
   });
 }
 
-function answerParts(answer, row) {
+function answerParts(answer, row = null) {
   if (!answer) return [];
-  const agrees = answer.expected_verdict === row.verdict;
-  return [element("div", {
-    children: [
-      element("span", { text: answer.expected_verdict_label }),
-      element("span", { class: "answer-match", text: agrees ? strings.answerAgrees : strings.answerDiffers }),
-    ],
-  })];
+  const children = [element("span", { text: answer.expected_verdict_label })];
+  if (row) {
+    const agrees = answer.expected_verdict === row.verdict;
+    children.push(element("span", {
+      class: "answer-match", text: agrees ? strings.answerAgrees : strings.answerDiffers,
+    }));
+  }
+  return [element("div", { children })];
 }
 
-function reasonBlock(row, detail, screen) {
+function reasonBlock(row, detail, screen, open = false) {
   const children = [element("p", { text: row.reason_text })];
   for (const text of row.caution_texts) children.push(element("p", { class: "caution", text }));
   const number = (value) => value.toFixed(3);
@@ -430,7 +441,7 @@ function reasonBlock(row, detail, screen) {
   }
   const { n_surrogates: surrogates, alpha } = screen.significance;
   children.push(element("details", {
-    class: "facts",
+    class: "facts", open,
     children: [
       element("summary", { "aria-label": `${strings.detailsAction}: ${row.driver}`, text: strings.detailsAction }),
       element("dl", {
@@ -574,9 +585,13 @@ function actionRow(view, { downloadChecklist, downloadResult, copyCall }) {
   });
 }
 
-function footer(view, seconds) {
+function footer(view, timing) {
   const parts = [fill(strings.footerVersion, { version: view.package_version })];
-  if (seconds !== null) parts.unshift(fill(strings.footerElapsed, { seconds: Math.round(seconds) }));
+  if (timing) {
+    // The parts must add up to the total after rounding.
+    const [total, engine] = [Math.round(timing.total), Math.round(timing.engine)];
+    parts.unshift(fill(strings.footerElapsed, { total, engine, screening: total - engine }));
+  }
   return element("div", {
     class: "result-footer", children: parts.map((text) => element("span", { text })),
   });

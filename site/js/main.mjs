@@ -1,4 +1,4 @@
-import { cancel, exampleTable, screenTable } from "./engine.mjs";
+import { cancel, downloadSize, exampleTable, prepare, screenTable } from "./engine.mjs";
 import { parseTable, TableParseError } from "./parse_table.mjs";
 import { fill, strings } from "./strings.mjs";
 import {
@@ -6,6 +6,7 @@ import {
 } from "./view.mjs";
 
 const DEFAULT_MAX_LAG = 40;
+const EMPTY_VIEW = { status: "screened", rows: [], withheld: [], result: {} };
 const byId = (id) => document.getElementById(id);
 
 const state = {
@@ -101,23 +102,38 @@ async function readFile(file) {
 }
 
 async function loadExample() {
+  const started = performance.now();
   loads += 1;
   const load = loads;
+  stopRun();
   const button = byId("example-action");
   button.disabled = true;
+  showLoading(byId("example-status"));
   try {
     const example = await exampleTable();
     if (load !== loads) return;
     const { columns } = example.request;
     loadTable({ columns, dateColumn: null, ignored: [], rowCount: columns[0].values.length }, example);
+    run(started);
   } catch (error) {
-    if (load === loads) failTable(fill(strings.engineFailed, { message: error.message }));
+    if (load !== loads) return;
+    showMessage(byId("table-error"), fill(strings.engineFailed, { message: error.message }));
+    byId("table-error").scrollIntoView({ block: "nearest" });
   } finally {
+    byId("example-status").textContent = "";
     button.disabled = false;
   }
 }
 
+async function showLoading(node) {
+  node.textContent = strings.progressLoading;
+  const bytes = await downloadSize();
+  if (bytes === null || node.textContent !== strings.progressLoading) return;
+  node.textContent = fill(strings.progressLoadingSize, { megabytes: Math.round(bytes / 1e6) });
+}
+
 function openPasteArea() {
+  prepare();
   byId("paste-panel").hidden = false;
   byId("paste-area").focus();
 }
@@ -180,7 +196,8 @@ function buildRequest() {
 
 // Step 3
 
-async function run() {
+/** started: time of the click that led to this run. */
+async function run(started) {
   const problem = setupProblem();
   showMessage(byId("setup-error"), problem?.text);
   if (problem) {
@@ -194,7 +211,14 @@ async function run() {
   // The known answers hold only for the settings the example was built with.
   const example = state.example && signature === JSON.stringify(state.example.request) ? state.example : null;
   const names = Object.keys(request.availability);
-  const current = { started: performance.now() };
+  const current = {
+    screeningFrom: null, view: EMPTY_VIEW,
+    draw(stopped = false) {
+      const finished = new Set([...this.view.rows, ...this.view.withheld].map(({ driver }) => driver));
+      const pending = names.filter((name) => !finished.has(name));
+      if (pending.length) renderResult(byId("result"), this.view, { example, pending, stopped });
+    },
+  };
   state.run = current;
   state.shown = null;
 
@@ -206,30 +230,35 @@ async function run() {
   byId("run-action").disabled = true;
   const bar = byId("progress-bar");
   bar.removeAttribute("value");
-  byId("run-status").textContent = strings.progressLoading;
+  byId("run-status").textContent = "";
+  current.draw();
   byId("verdicts-title").focus();
 
   const onProgress = ({ phase, done = 0, total = names.length, view }) => {
     if (state.run !== current) return;
     if (phase === "loading") {
-      byId("run-status").textContent = strings.progressLoading;
+      bar.removeAttribute("value");
+      showLoading(byId("run-status"));
       return;
     }
+    current.screeningFrom ??= performance.now();
     bar.max = total;
     bar.value = done;
     byId("run-status").textContent = fill(strings.progressScreening, { done, total });
     if (view?.status === "screened") {
-      const finished = new Set([...view.rows, ...view.withheld].map(({ driver }) => driver));
-      const pending = names.filter((name) => !finished.has(name));
-      if (pending.length) renderResult(byId("result"), view, { example, pending });
+      current.view = view;
+      current.draw();
     }
   };
 
   try {
     const view = await screenTable(request, onProgress);
     if (state.run !== current) return;
-    const seconds = (performance.now() - current.started) / 1000;
-    renderResult(byId("result"), view, { example, seconds, actions: resultActions(view) });
+    const timing = {
+      total: (performance.now() - started) / 1000,
+      engine: (current.screeningFrom - started) / 1000,
+    };
+    renderResult(byId("result"), view, { example, timing, actions: resultActions(view) });
     state.shown = signature;
     byId("stale-notice").hidden = signature === JSON.stringify(buildRequest());
     endRun(view.status === "screened" ? strings.progressDone : "");
@@ -250,6 +279,7 @@ function endRun(status) {
 
 function stopRun() {
   if (!state.run) return;
+  state.run.draw(true);
   endRun(strings.progressStopped);
   // The run's own promise reports the outcome; a failed cancel has nothing to add.
   Promise.resolve(cancel()).catch(() => {});
@@ -284,7 +314,10 @@ const isField = (node) => node instanceof Element && node.matches("input, select
 
 function listen() {
   byId("paste-action").addEventListener("click", openPasteArea);
-  byId("file-action").addEventListener("click", () => byId("file-input").click());
+  byId("file-action").addEventListener("click", () => {
+    prepare();
+    byId("file-input").click();
+  });
   byId("example-action").addEventListener("click", loadExample);
   byId("file-input").addEventListener("change", ({ target }) => {
     readFile(target.files[0]);
@@ -300,6 +333,7 @@ function listen() {
     const text = event.clipboardData.getData("text/plain");
     if (!text && !files.length) return;
     event.preventDefault();
+    prepare();
     if (text) readTable(text);
     else readFile(files[0]);
   });
@@ -316,6 +350,7 @@ function listen() {
     if (!hasFile(event)) return;
     event.preventDefault();
     drop.hidden = true;
+    prepare();
     readFile(event.dataTransfer.files[0]);
   });
 
@@ -337,7 +372,7 @@ function listen() {
     refreshSetup();
   });
   byId("max-lag").addEventListener("blur", refreshSetup);
-  byId("run-action").addEventListener("click", run);
+  byId("run-action").addEventListener("click", () => run(performance.now()));
   byId("stop-action").addEventListener("click", () => {
     stopRun();
     byId("run-action").focus();

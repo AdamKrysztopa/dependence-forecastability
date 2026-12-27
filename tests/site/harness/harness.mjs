@@ -21,7 +21,7 @@ ruler.update(state);
 
 const none = () => {};
 const actions = { downloadChecklist: none, downloadResult: none, copyCall: async () => false };
-renderResult(byId("result"), view, { seconds: 48.2, actions });
+renderResult(byId("result"), view, { timing: { total: 48.2, engine: 9.6 }, actions });
 
 const done = 3;
 const partial = { ...view, rows: view.rows.slice(0, done), withheld: [] };

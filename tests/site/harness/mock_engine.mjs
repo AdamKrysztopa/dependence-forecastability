@@ -5,6 +5,8 @@ export const requests = (globalThis.mockRequests = []);
 export const inspectTable = async () => (await load("mock_view")).result.checks;
 export const exampleTable = () => load("mock_example");
 export const cancel = async () => {};
+export const prepare = () => {};
+export const downloadSize = async () => 42_000_000;
 
 export async function screenTable(request, onProgress) {
   requests.push(request);

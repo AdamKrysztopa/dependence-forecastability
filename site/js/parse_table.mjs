@@ -14,20 +14,20 @@ export class TableParseError extends Error {
   }
 }
 
-/** Parse pasted text or file bytes. Rows in errors are sheet rows: the header is row 1. */
+/** Parse pasted text or file bytes. Rows in errors and in `ignored` count from 1 below the header. */
 export function parseTable(input) {
   const text = typeof input === "string" ? input : decodeBytes(input);
   if (/^PK\x03\x04/.test(text)) throw new TableParseError("spreadsheet_file");
   if (text.includes("\u0000")) throw new TableParseError("binary_file");
 
-  const { header, rows, firstRow } = readGrid(text.replace(/^\ufeff/, ""));
+  const { header, rows } = readGrid(text.replace(/^\ufeff/, ""));
   const cells = header.map((name, index) => ({
     name,
     raw: rows.map((row) => (row[index] ?? "").trim()),
   }));
 
   const kept = cells.filter(({ name, raw }) => name || raw.some(Boolean));
-  checkHeader(kept, firstRow);
+  checkHeader(kept);
   if (!rows.length) throw new TableParseError("no_rows");
 
   const ignored = [];
@@ -47,7 +47,7 @@ export function parseTable(input) {
         ignored.push({ name, reason: "second_date" });
         kind = "ignored";
       } else {
-        dateColumn = { name, values: readDates(name, raw, firstRow) };
+        dateColumn = { name, values: readDates(name, raw) };
         kind = "date";
       }
     } else {
@@ -60,7 +60,7 @@ export function parseTable(input) {
         ignored.push({
           name,
           reason: numbers * 2 > filled.length ? "mixed" : "text",
-          row: firstRow + bad,
+          row: bad + 1,
           value: raw[bad],
         });
         kind = "ignored";
@@ -72,7 +72,7 @@ export function parseTable(input) {
   if (numeric.length < 2) {
     throw new TableParseError("too_few_numeric_columns", { count: numeric.length, ignored });
   }
-  const { columns, decimals } = resolveNumbers(numeric, firstRow);
+  const { columns, decimals } = resolveNumbers(numeric);
   return { columns, dateColumn, ignored, rowCount: rows.length, layout, decimals };
 }
 
@@ -95,13 +95,11 @@ export function decodeBytes(input) {
 
 function readGrid(source) {
   let text = source;
-  let skipped = 0;
   let delimiter = null;
   const hint = /^sep=(.)\r?\n/i.exec(text);
   if (hint) {
     delimiter = hint[1];
     text = text.slice(hint[0].length);
-    skipped = 1;
   }
 
   const candidates = delimiter ? [delimiter] : ["\t", ";", ","];
@@ -123,7 +121,7 @@ function readGrid(source) {
     if (header.length < 2) continue;
     const rows = records.slice(start + 1);
     const long = rows.findIndex((row) => row.slice(header.length).some((cell) => cell.trim()));
-    const grid = { header, rows, long, firstRow: skipped + start + 2 };
+    const grid = { header, rows, long };
     if (long === -1) {
       best = grid;
       break;
@@ -133,7 +131,7 @@ function readGrid(source) {
   if (!best) throw failure ?? new TableParseError("one_column");
   if (best.long !== -1) {
     throw new TableParseError("row_too_long", {
-      row: best.firstRow + best.long,
+      row: best.long + 1,
       expected: best.header.length,
     });
   }
@@ -173,18 +171,17 @@ function splitRecords(text, delimiter) {
   return records;
 }
 
-function checkHeader(columns, firstRow) {
-  const row = firstRow - 1;
+function checkHeader(columns) {
   const seen = new Set();
   const isValue = (name) => splitDate(name) || readTokens([name])[0]?.readings;
   const value = columns.find(({ name }) => name && isValue(name));
-  if (value) throw new TableParseError("header_required", { row, value: value.name });
+  if (value) throw new TableParseError("header_required", { value: value.name });
   columns.forEach(({ name }, index) => {
     if (!name) {
       const previous = columns[index - 1]?.name ?? null;
-      throw new TableParseError("header_missing", { row, position: index + 1, previous });
+      throw new TableParseError("header_missing", { position: index + 1, previous });
     }
-    if (seen.has(name)) throw new TableParseError("duplicate_name", { column: name, row });
+    if (seen.has(name)) throw new TableParseError("duplicate_name", { column: name });
     seen.add(name);
   });
 }
@@ -230,14 +227,14 @@ function readNumber(body, sign) {
   return Object.keys(readings).length ? readings : null;
 }
 
-function resolveNumbers(numeric, firstRow) {
+function resolveNumbers(numeric) {
   const options = numeric.map(({ name, tokens }) => {
     const fits = [".", ","].filter((decimal) => failsAt(tokens, decimal) === -1);
     if (!fits.length) {
       const row = Math.max(failsAt(tokens, "."), failsAt(tokens, ","));
       throw new TableParseError("mixed_number_format", {
         column: name,
-        row: firstRow + row,
+        row: row + 1,
         value: tokens[row].value,
       });
     }
@@ -256,7 +253,7 @@ function resolveNumbers(numeric, firstRow) {
         const readAs = [readings["."].number, readings[","].number].sort((a, b) => a - b);
         throw new TableParseError("ambiguous_number_format", {
           column: name,
-          row: firstRow + differs,
+          row: differs + 1,
           value,
           small: readAs[0],
           large: readAs[1],
@@ -300,9 +297,9 @@ function splitDate(value) {
   };
 }
 
-function readDates(column, raw, firstRow) {
+function readDates(column, raw) {
   const split = raw.map((value, index) => {
-    const row = firstRow + index;
+    const row = index + 1;
     if (MISSING.test(value)) throw new TableParseError("date_missing", { column, row });
     const parts = splitDate(value);
     if (!parts) throw new TableParseError("date_invalid", { column, row, value });
@@ -314,7 +311,7 @@ function readDates(column, raw, firstRow) {
   const monthFirst = unknown.some(({ parts }) => Number(parts[1]) > 12);
   if (unknown.length && !dayFirst && !monthFirst) {
     const index = split.findIndex(({ order }) => order === "unknown");
-    throw new TableParseError("date_ambiguous", { column, row: firstRow + index, value: raw[index] });
+    throw new TableParseError("date_ambiguous", { column, row: index + 1, value: raw[index] });
   }
 
   const dates = split.map(({ order, parts, time }, index) => {
@@ -328,23 +325,23 @@ function readDates(column, raw, firstRow) {
     const date = new Date(stamp);
     if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23) {
       throw new TableParseError("date_invalid", {
-        column, row: firstRow + index, value: raw[index],
+        column, row: index + 1, value: raw[index],
       });
     }
     return date;
   });
 
-  checkSequence(column, raw, dates, firstRow);
+  checkSequence(column, raw, dates);
   const daily = dates.every((date) => date.getTime() % DAY === 0);
   return dates.map((date) => date.toISOString().slice(0, daily ? 10 : 16).replace("T", " "));
 }
 
-function checkSequence(column, raw, dates, firstRow) {
+function checkSequence(column, raw, dates) {
   for (let index = 1; index < dates.length; index += 1) {
     const step = dates[index] - dates[index - 1];
     if (step > 0) continue;
     throw new TableParseError(step === 0 ? "date_duplicate" : "date_order", {
-      column, row: firstRow + index, value: raw[index],
+      column, row: index + 1, value: raw[index],
     });
   }
   const months = calendarMonths(dates);
@@ -353,7 +350,7 @@ function checkSequence(column, raw, dates, firstRow) {
   const broken = steps.findIndex((step) => step !== expected);
   if (broken === -1) return;
   throw new TableParseError("date_gap", {
-    column, row: firstRow + broken + 1, value: raw[broken + 1], previous: raw[broken],
+    column, row: broken + 2, value: raw[broken + 1], previous: raw[broken],
   });
 }
 

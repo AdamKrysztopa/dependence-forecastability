@@ -1,30 +1,13 @@
 // node harness/screenshots.mjs OUTPUT_DIR
-import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { chromium } from "playwright";
+import { repoRoot, serve } from "./server.mjs";
 
 const output = process.argv[2];
 if (!output) throw new Error("usage: node harness/screenshots.mjs OUTPUT_DIR");
-const root = fileURLToPath(new URL("../../../", import.meta.url));
-const types = {
-  ".html": "text/html", ".css": "text/css", ".mjs": "text/javascript",
-  ".json": "application/json", ".woff2": "font/woff2",
-};
-const server = createServer(async (request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
-  try {
-    const file = join(root, path.endsWith("/") ? `${path}index.html` : path);
-    const body = await readFile(file);
-    response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
-    response.end(body);
-  } catch {
-    response.writeHead(404).end();
-  }
-});
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const server = await serve(repoRoot);
+const { origin } = server;
 const mockEngine = await readFile(new URL("mock_engine.mjs", import.meta.url), "utf8");
 const problems = [];
 const check = (condition, text) => { if (!condition) problems.push(text); };
@@ -63,14 +46,9 @@ for (const width of [1280, 390]) {
     await harness.waitForSelector("body[data-ready]");
     await harness.shoot("harness");
 
-    const stub = await open("/site/");
-    await stub.shoot("page_empty");
-    await stub.click("#example-action");
-    await stub.waitForSelector("#table-error:not([hidden])");
-    check((await stub.textContent("#table-error")).includes("engine not built yet"), "stub message is shown");
-
     await context.route("**/site/js/engine.mjs", (route) => route.fulfill({ contentType: "text/javascript", body: mockEngine }));
     const page = await open("/site/");
+    await page.shoot("page_empty");
     const paste = (text) => page.evaluate((value) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData("text/plain", value);
@@ -91,9 +69,6 @@ for (const width of [1280, 390]) {
 
     await page.click("#example-action");
     await page.waitForSelector("#example-loaded:not([hidden])");
-    await page.keyboard.press("Tab");
-    await page.locator("#run-action").focus();
-    await page.keyboard.press("Enter");
     await page.waitForSelector(".is-pending");
     await page.waitForSelector(".result-footer");
     const same = await page.evaluate(async () => {
@@ -109,6 +84,6 @@ for (const width of [1280, 390]) {
   }
 }
 await browser.close();
-server.close();
+await server.close();
 console.log(problems.length ? problems.join("\n") : "no console errors, no policy violations, no overflow");
 process.exitCode = problems.length ? 1 : 0;
