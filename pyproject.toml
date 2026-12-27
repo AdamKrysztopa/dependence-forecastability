@@ -6,7 +6,7 @@ readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Adam Krysztopa" }]
 maintainers = [{ name = "Adam Krysztopa" }]
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.11"
 keywords = [
   "forecasting",
   "time-series",
@@ -23,11 +23,15 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Scientific/Engineering",
   "Topic :: Scientific/Engineering :: Information Analysis",
   "Typing :: Typed",
 ]
 dependencies = [
+  # 1.5.0 is the first release whose vendored loky and cloudpickle support Python 3.14.
+  "joblib>=1.5",
   "matplotlib>=3.9,<4",
   "numpy>=2.0,<3",
   "pandas>=2.1,<4",

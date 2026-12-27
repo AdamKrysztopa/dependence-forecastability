@@ -75,7 +75,7 @@ uv sync --dev --all-extras
 uv run python -c "from forecastability.use_cases.run_covariant_analysis import run_covariant_analysis; print('covariant import OK')"
 uv run python scripts/check_repo_contract.py --release-tag "${TAG}"
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 
 wheel_path="$(ls dist/*.whl | head -1)"
 python -m venv /tmp/release-wheel-smoke
@@ -125,7 +125,7 @@ uv run ruff check .
 uv run ty check
 uv run pytest -q -ra -n auto
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 
 wheel_path="$(ls dist/*.whl | head -1)"
 python -m venv /tmp/smoke-venv
@@ -180,5 +180,4 @@ uv run python scripts/check_published_release.py \
 
 1. Push the release commit to `main` and wait for `ci.yml` and `smoke.yml` to pass.
 2. Create and push tag `vX.Y.Z`.
-3. Confirm `release.yml` succeeds and publishes the GitHub release from `docs/releases/vX.Y.Z.md`.
-4. Confirm `publish-pypi.yml` succeeds through publish, post-publish verification, and sibling notification.
+3. Confirm `publish-pypi.yml` succeeds: PyPI publish, GitHub release from `docs/releases/vX.Y.Z.md`, post-publish verification, and sibling notification.

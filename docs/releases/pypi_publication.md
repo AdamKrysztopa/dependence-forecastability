@@ -25,7 +25,7 @@ uv run ruff check .
 uv run ty check
 uv run pytest -q -ra -n auto
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 ```
 
 It then smoke-installs the built wheel with the `[causal]` extra, imports the stable facade, checks that the older covariant entry point remains callable, and exercises the lag-aware public surface through `forecastability.triage` configs in the isolated environment.
@@ -41,11 +41,10 @@ After publishing, the workflow runs:
 ```bash
 uv run python scripts/check_published_release.py \
   --repository "OWNER/REPO" \
-  --tag "vX.Y.Z" \
-  --skip-github-release
+  --tag "vX.Y.Z"
 ```
 
-`--skip-github-release` is intentional: GitHub release creation is validated by [release.yml](../../.github/workflows/release.yml), and the two tag workflows run independently.
+The check covers PyPI and the GitHub release: one tag workflow publishes both from the same build.
 
 ### `notify-sibling`
 
@@ -61,7 +60,7 @@ uv run ruff check .
 uv run ty check
 uv run pytest -q -ra -n auto
 uv build
-uv run twine check dist/*
+uvx twine@7.0.0 check dist/*
 uv run python scripts/rebuild_lag_aware_mod_mrmr_regression_fixtures.py --verify
 ```
 
@@ -111,8 +110,7 @@ Post-publish parity:
 ```bash
 uv run python scripts/check_published_release.py \
   --repository "OWNER/REPO" \
-  --tag "vX.Y.Z" \
-  --skip-github-release
+  --tag "vX.Y.Z"
 ```
 
 For the full pre-tag sequence, including repo-contract, docs-contract, markdownlint, and smoke parity, use [release_checklist.md](release_checklist.md).
