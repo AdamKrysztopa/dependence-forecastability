@@ -3,9 +3,18 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { repoRoot } from "./server.mjs";
 
+// JSON.parse cannot tell 1.0 from 1, so Python lists the paths of the floats.
+const FLOAT_PATHS = `
+def floats(tree, path="$"):
+    if isinstance(tree, float):
+        yield path
+    elif isinstance(tree, (dict, list)):
+        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
+            yield from floats(value, f"{path}.{key}")
+`;
+
 // Reads a TableScreenRequest from stdin, or takes the example if stdin is empty. Follows the page's own
-// sequence: one screen per input, then one view of all parts. JSON.parse cannot tell 1.0 from 1, so the
-// paths of the floats are listed here.
+// sequence: one screen per input, then one view of all parts.
 const NATIVE = `
 import json, sys
 from forecastability.adapters import browser_bridge as bridge
@@ -15,13 +24,7 @@ def payload(reply):
     assert reply["ok"], reply["error"]
     return reply["payload_json"]
 
-def floats(tree, path="$"):
-    if isinstance(tree, float):
-        yield path
-    elif isinstance(tree, (dict, list)):
-        for key, value in tree.items() if isinstance(tree, dict) else enumerate(tree):
-            yield from floats(value, f"{path}.{key}")
-
+${FLOAT_PATHS}
 example = json.loads(payload(bridge.example_table("")))
 request = json.loads(sys.stdin.read() or "null") or example["request"]
 overrides = json.loads(sys.argv[1])
@@ -50,6 +53,21 @@ export async function nativeScreen(request = null, overrides = {}) {
   );
   run.child.stdin.end(request ? JSON.stringify(request) : "");
   return JSON.parse((await run).stdout);
+}
+
+/** Run the page's Python call in `folder`, where it finds its table: { result, floats } of the InputScreenResult. */
+export async function replayCall(call, folder) {
+  const code = `${call}
+import json
+${FLOAT_PATHS}
+result = json.loads(result.model_dump_json())
+print(json.dumps({"result": result, "floats": list(floats(result))}))
+`;
+  const { stdout } = await promisify(execFile)(
+    "uv", ["run", "--no-sync", "--project", repoRoot, "python", "-c", code], { cwd: folder, maxBuffer: 1 << 28 },
+  );
+  // The call itself prints a report first.
+  return JSON.parse(stdout.trimEnd().split("\n").at(-1));
 }
 
 /** The example's TableScreenView from native Python. */
@@ -96,7 +114,8 @@ export async function openSite(context, origin, { cores = null } = {}) {
       Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => 8 });
     }, cores);
   }
-  // What the page asks the engine: { kind, inputs, request } per message; request only for a table.
+  // What the page asks the engine: { kind, inputs, request, reply } per message; request only for a
+  // table, reply (JSON text) only for a view.
   await page.addInitScript(() => {
     const { postMessage } = Worker.prototype;
     window.engineCalls = [];
@@ -104,10 +123,14 @@ export async function openSite(context, origin, { cores = null } = {}) {
       const { kind, payload } = message;
       const sent = payload ? JSON.parse(payload) : null;
       const settings = kind === "present" ? sent.map((part) => part.settings) : [sent];
-      window.engineCalls.push({
+      const call = {
         kind, inputs: settings.flatMap((item) => Object.keys(item?.availability ?? {})),
-        request: kind === "present" ? null : sent,
-      });
+        request: kind === "present" ? null : sent, reply: null,
+      };
+      window.engineCalls.push(call);
+      if (kind === "present") {
+        this.addEventListener("message", ({ data }) => { if (data.id === message.id) call.reply = data.reply; });
+      }
       return postMessage.call(this, message, ...rest);
     };
   });

@@ -1,10 +1,12 @@
 // The built page against native Python, both through the same bridge calls.
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
-import { compareTrees, finished, nativeScreen, openSite, paste } from "./harness/real_page.mjs";
+import { fill, strings } from "./harness/built_strings.mjs";
+import { compareTrees, finished, nativeScreen, openSite, paste, replayCall } from "./harness/real_page.mjs";
 import { repoRoot, serve } from "./harness/server.mjs";
 
 const REPORT = join(repoRoot, "outputs/site-tests/parity.json");
@@ -31,9 +33,9 @@ after(async () => {
 });
 
 /** Verdicts, reasons, lags and codes are all outside `floats`, so every such value must be equal. */
-function compare(result, native) {
-  const floats = new Set(native.floats);
-  const { differing, other } = compareTrees(result, native.view.result);
+function compare(result, native, paths) {
+  const floats = new Set(paths);
+  const { differing, other } = compareTrees(result, native);
   const numbers = differing.filter(({ path }) => floats.has(path));
   // A float on one side only, such as a number against null, is a changed answer too.
   const decisions = [...other, ...differing.map(({ path }) => path).filter((path) => !floats.has(path))];
@@ -59,6 +61,7 @@ async function pageExample(cores) {
   return { page, view, workers: seen.workers };
 }
 
+const availability = (page, name) => page.getByLabel(fill(strings.availabilityLabel, { name }), { exact: true });
 const sentRequest = (page) => page.evaluate(() => window.engineCalls.findLast(({ kind }) => kind === "inspect").request);
 
 async function rerun(page) {
@@ -78,7 +81,7 @@ test("example matches native on one worker", async () => {
   const [{ page, view, workers }, native] = await Promise.all([pageExample(2), nativeExample()]);
   assert.equal(workers, 1);
   assert.deepEqual(await sentRequest(page), native.example.request);
-  compare(view.result, native);
+  compare(view.result, native.view.result, native.floats);
   await page.context().close();
 });
 
@@ -86,7 +89,7 @@ test("example matches native on the worker pool", async () => {
   const [{ page, view, workers }, native] = await Promise.all([pooledExample(), nativeExample()]);
   assert.equal(workers, 3);
   assert.deepEqual(await sentRequest(page), native.example.request);
-  compare(view.result, native);
+  compare(view.result, native.view.result, native.floats);
 });
 
 test("example matches native with trend removal on and off", async () => {
@@ -99,7 +102,7 @@ test("example matches native with trend removal on and off", async () => {
   const [off, native] = await Promise.all([rerun(page), nativeScreen(null, { trend_removal: "none" })]);
   assert.equal(off.result.settings.trend_removal, "none");
   assert.equal(off.result.screen.trend_removal, null);
-  compare(off.result, native);
+  compare(off.result, native.view.result, native.floats);
   await page.context().close();
 });
 
@@ -122,7 +125,7 @@ test("tied target matches native", async () => {
   const context = await browser.newContext();
   const { page } = await openSite(context, site.origin);
   await paste(page, tiedTable());
-  await page.getByLabel("When “promo” is known").selectOption("known_future");
+  await availability(page, "promo").selectOption("known_future");
   await page.click("#run-action");
   const trendOn = await finished(page);
   const requestOn = await sentRequest(page);
@@ -132,7 +135,62 @@ test("tied target matches native", async () => {
   assert.deepEqual([requestOn.trend_removal, requestOff.trend_removal], ["trailing_mean", "none"]);
   for (const [view, request] of [[trendOn, requestOn], [trendOff, requestOff]]) {
     assert.ok(view.result.screen.tie_break?.n_repeated > 0, "the tie-break did not run");
-    compare(view.result, await nativeScreen(request));
+    const native = await nativeScreen(request);
+    compare(view.result, native.view.result, native.floats);
+  }
+  await context.close();
+});
+
+/** A German-style export: semicolons, decimal commas, quoted names, more digits than a preview shows. */
+function semicolonCsv(rows = 240) {
+  let seed = 23;
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const comma = (value) => String(value).replace(".", ",");
+  const lines = ['Datum;Umsatz;Aktion;"Preis; netto";"Größe ""M""";Lieferzeit'];
+  for (let day = 0; day < rows; day += 1) {
+    const promo = random() < 0.2 ? 1 : 0;
+    const date = `${new Date(Date.UTC(2024, 0, 1 + day)).toISOString().slice(0, 10)}`.split("-").reverse().join(".");
+    const cells = [100 + 45 * promo + 20 * random(), promo, 9 + 2 * random(), 500 + 80 * random(), 3 + random() / 3];
+    lines.push([date, ...cells.map(comma)].join(";"));
+  }
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+test("the copied Python call replays an imported table", async () => {
+  const context = await browser.newContext();
+  const { page } = await openSite(context, site.origin);
+  await page.setInputFiles("#file-input", { name: "export.csv", mimeType: "text/csv", buffer: Buffer.from(semicolonCsv()) });
+  await page.locator("#step-setup").waitFor();
+  await availability(page, "Aktion").selectOption("known_future");
+  await availability(page, "Preis; netto").selectOption("forecast_proxy");
+  await availability(page, "Lieferzeit").selectOption("delayed");
+  await page.getByLabel(fill(strings.delayLabel, { name: "Lieferzeit" }), { exact: true }).fill("3");
+  await page.click("#run-action");
+  const { rows, result } = await finished(page);
+  assert.deepEqual(rows.map(({ driver }) => driver), ["Aktion", "Preis; netto", 'Größe "M"', "Lieferzeit"]);
+
+  const folder = await mkdtemp(join(tmpdir(), "screened-table-"));
+  try {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: strings.downloadTable, exact: true }).click(),
+    ]);
+    await download.saveAs(join(folder, download.suggestedFilename()));
+    assert.deepEqual(await readdir(folder), ["screened_table.csv"]);
+    // Kept in the page, so that a test run never touches the clipboard of the person running it.
+    await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copied = text; }; });
+    await page.getByRole("button", { name: strings.copyCall, exact: true }).click();
+    await page.waitForFunction(() => window.copied);
+
+    const native = await replayCall(await page.evaluate(() => window.copied), folder);
+    const answers = (list) => list.map(({ driver, verdict, reason }) => ({ driver, verdict, reason }));
+    assert.deepEqual(answers(native.result.rows), answers(rows));
+    assert.ok(native.floats.some((path) => /^\$\.rows\.\d+\.evidence\.\d+\.cross_ami$/.test(path)));
+    compare(result.screen, native.result, native.floats);
+  } finally {
+    await rm(folder, { recursive: true });
   }
   await context.close();
 });

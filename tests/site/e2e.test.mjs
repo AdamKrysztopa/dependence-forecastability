@@ -4,7 +4,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { cpus, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium, firefox, webkit } from "playwright";
+import { fill, strings } from "./harness/built_strings.mjs";
 import { finished, openSite, paste, pastedTable } from "./harness/real_page.mjs";
 import { repoRoot, serve } from "./harness/server.mjs";
 
@@ -12,13 +14,13 @@ const RUNS = 3;
 const BROWSERS = { chromium, firefox, webkit };
 // The table in docs/how-to/screen_candidate_drivers.md.
 const DOCUMENTED = {
-  service_visits_booked: "Use",
-  pollen_index: "Use with caution",
-  units_commissioned: "Use",
-  filters_invoiced: "Exclude",
-  catalogue_views: "Borderline",
-  support_tickets: "Exclude",
-  newsletter_signups: "Exclude",
+  service_visits_booked: "use",
+  pollen_index: "use_with_caution",
+  units_commissioned: "use",
+  filters_invoiced: "exclude",
+  catalogue_views: "borderline",
+  support_tickets: "exclude",
+  newsletter_signups: "exclude",
 };
 
 let site;
@@ -53,8 +55,8 @@ async function timedExample(cores) {
   // The page opens step 3 when the first worker has answered.
   await page.waitForSelector("#step-verdicts:not([hidden])", { timeout: 600_000 });
   const engineStart = seconds();
-  await finished(page);
-  return { ...opened, engineStart, lastVerdict: seconds(), workers: seen.workers };
+  const view = await finished(page);
+  return { ...opened, view, engineStart, lastVerdict: seconds(), workers: seen.workers };
 }
 
 let firstExample = null;
@@ -64,33 +66,42 @@ const finishedExample = () => (firstExample ??= timedExample());
 const calls = (page, kind) => page.evaluate(
   (wanted) => window.engineCalls.filter((call) => call.kind === wanted).map(({ request }) => request), kind,
 );
+const availability = (page, name) => page.getByLabel(fill(strings.availabilityLabel, { name }), { exact: true });
+const delayOf = (page, name) => page.getByLabel(fill(strings.delayLabel, { name }), { exact: true });
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+/** Wait until the page has let go of its extra workers, then return those that are left. */
+async function workersLeft(page) {
+  for (let waited = 0; page.workers().length > 1 && waited < 30_000; waited += 50) await delay(50);
+  return page.workers();
+}
+
 test("example shows the seven expected verdicts", async () => {
-  const { page, seen } = await finishedExample();
-  const rows = await page.$$eval(".verdicts tr[data-input]", (nodes) => nodes.map((row) => ({
-    input: row.dataset.input,
-    verdict: row.querySelector(".cell-verdict .chip").textContent,
-    known: row.querySelector(".cell-answer span").textContent,
-    match: row.querySelector(".answer-match").textContent,
-  })));
-  assert.deepEqual(Object.fromEntries(rows.map(({ input, verdict }) => [input, verdict])), DOCUMENTED);
-  assert.deepEqual(Object.fromEntries(rows.map(({ input, known }) => [input, known])), DOCUMENTED);
-  assert.deepEqual(rows.map(({ match }) => match), Array(7).fill("Agrees"));
+  const { page, seen, view } = await finishedExample();
+  const drivers = await page.evaluate(async () => (await (await import("/js/engine.mjs")).exampleTable()).drivers);
+  assert.deepEqual(Object.fromEntries(view.rows.map(({ driver, verdict }) => [driver, verdict])), DOCUMENTED);
+  assert.deepEqual(Object.fromEntries(drivers.map(({ name, expected_verdict: verdict }) => [name, verdict])), DOCUMENTED);
+  const shown = await page.$$eval(".verdicts tr[data-input]", (nodes) => nodes.map((row) => [
+    row.dataset.input, row.querySelector(".cell-verdict .chip").className, row.querySelector(".cell-verdict .chip").textContent,
+    row.querySelector(".cell-reason p").textContent, row.querySelector(".cell-answer span").textContent,
+    row.querySelector(".answer-match").textContent,
+  ]));
+  assert.deepEqual(shown, view.rows.map((row, index) => [
+    row.driver, `chip verdict-${DOCUMENTED[row.driver]}`, row.verdict_label, row.reason_text,
+    drivers[index].expected_verdict_label, strings.answerAgrees,
+  ]));
   assert.deepEqual(seen.errors, []);
   assert.deepEqual(seen.console.filter((line) => /^(error|warning)/.test(line)), []);
 });
 
 test("example carries the demonstration note", async () => {
   const { page } = await finishedExample();
-  const note = page.locator("#result").getByText("It is one demonstration, not an accuracy rate.");
-  assert.equal(await note.count(), 1);
-  assert.ok(await note.isVisible());
-  assert.ok(await page.locator("#example-loaded", { hasText: "made-up table" }).isVisible());
+  assert.ok(await page.locator("#result").getByText(strings.exampleNote, { exact: true }).isVisible());
+  assert.ok(await page.locator("#example-loaded").getByText(strings.exampleLoaded, { exact: true }).isVisible());
 });
 
 test("verdict chips have text labels", async () => {
-  const { page } = await finishedExample();
+  const { page, view } = await finishedExample();
   const chips = await page.$$eval(".chip", (nodes) => nodes.map((chip) => {
     const label = chip.querySelector("span");
     const { width, height } = label.getBoundingClientRect();
@@ -100,10 +111,104 @@ test("verdict chips have text labels", async () => {
     };
   }));
   // One chip in the verdict table and one in the comparison for each input.
-  assert.deepEqual(chips.map(({ text }) => text).sort(), Object.values(DOCUMENTED).flatMap((label) => [label, label]).sort());
+  const labels = view.rows.map(({ verdict_label: label }) => label);
+  assert.ok(labels.every((label) => label.trim()));
+  assert.equal(new Set(labels).size, new Set(Object.values(DOCUMENTED)).size, "two verdicts share a label");
+  assert.deepEqual(chips.map(({ text }) => text).sort(), [...labels, ...labels].sort());
   assert.ok(chips.every(({ shown, iconHidden }) => shown && iconHidden), JSON.stringify(chips));
-  const cell = page.getByRole("row", { name: /catalogue_views/ }).getByRole("cell", { name: "Borderline", exact: true });
-  assert.ok(await cell.count() > 0, "the verdict is not in the accessible table");
+  for (const { driver, verdict_label: name } of view.rows) {
+    const cell = page.getByRole("row", { name: driver }).getByRole("cell", { name, exact: true });
+    assert.ok(await cell.count() > 0, `the verdict for ${driver} is not in the accessible table`);
+  }
+});
+
+test("the engine joins the results, not the page", async () => {
+  const { page, view } = await finishedExample();
+  const order = (await calls(page, "inspect"))[0].columns
+    .map(({ name }) => name).filter((name) => name !== view.result.settings.target);
+  assert.deepEqual(order, Object.keys(DOCUMENTED));
+  const presented = await page.evaluate(() => window.engineCalls.filter(({ kind }) => kind === "present"));
+  for (const { inputs } of presented) assert.deepEqual(inputs, order.filter((name) => inputs.includes(name)));
+  const complete = presented.filter(({ inputs }) => inputs.length === order.length);
+  assert.equal(complete.length, 1);
+  const { ok, payload_json: answer } = JSON.parse(complete[0].reply);
+  assert.ok(ok);
+  assert.deepEqual(view, JSON.parse(answer));
+});
+
+test("one worker is left after a run", async () => {
+  const { page, seen } = await finishedExample();
+  assert.ok(seen.workers > 1, "the pool did not start");
+  const left = await workersLeft(page);
+  assert.equal(left.length, 1);
+  assert.equal(await left[0].evaluate(() => typeof self.onmessage), "function", "the worker left is not loaded");
+});
+
+test("a stopped run can be repeated", async () => {
+  const { page, context } = await open({ cores: 4 });
+  await page.click("#example-action");
+  await page.waitForSelector("tr[data-input]", { timeout: 600_000 });
+  const stopped = page.workers();
+  assert.equal(stopped.length, 3);
+  const ended = Promise.all(stopped.map((worker) => new Promise((resolve) => { worker.once("close", resolve); })));
+  await page.click("#stop-action");
+  const state = () => page.evaluate(() => ({
+    rows: document.querySelectorAll("tr[data-input]").length, pending: document.querySelectorAll("tr.is-pending").length,
+    footer: document.querySelectorAll(".result-footer").length, status: document.getElementById("run-status").textContent,
+    html: document.getElementById("result").innerHTML, view: window.__screen.lastView(),
+  }));
+  const atStop = await state();
+  assert.ok(atStop.rows > 0 && atStop.rows < 7, `${atStop.rows} verdicts at the time of the stop`);
+  assert.equal(atStop.pending, 7 - atStop.rows);
+  assert.deepEqual([atStop.footer, atStop.status, atStop.view], [0, strings.progressStopped, null]);
+  await ended;
+  assert.deepEqual(await state(), atStop, "the stopped run still changed the page");
+
+  // Every state of the results from the click on, read whenever the page changes them.
+  await page.evaluate(() => {
+    const result = document.getElementById("result");
+    window.states = [];
+    const read = () => window.states.push([
+      result.querySelectorAll("tr[data-input]").length, result.querySelectorAll(".result-footer").length,
+    ]);
+    new MutationObserver(read).observe(result, { childList: true });
+  });
+  await page.click("#run-action");
+  await page.waitForSelector(".result-footer", { timeout: 600_000 });
+  const view = await finished(page);
+  const states = await page.evaluate(() => window.states);
+  assert.deepEqual(states[0], [0, 0], "verdicts of the stopped run stayed on the page");
+  assert.deepEqual(states.at(-1), [7, 1]);
+  for (const [index, [rows, footer]] of states.entries()) {
+    assert.ok(rows >= (states[index - 1]?.[0] ?? 0), `verdicts disappeared: ${JSON.stringify(states)}`);
+    assert.ok(!footer || rows === 7, `finished too early: ${JSON.stringify(states)}`);
+  }
+  assert.deepEqual(view, (await finishedExample()).view);
+  assert.equal((await workersLeft(page)).length, 1);
+  await context.close();
+});
+
+test("one failed download does not end the run", async (t) => {
+  for (const file of ["pyodide.mjs", "pyodide.asm.wasm", "scipy-*.whl"]) {
+    await t.test(file, async () => {
+      const context = await (await launched("chromium")).newContext();
+      let failed = 0;
+      await context.route(`**/pyodide/${file}`, (route) => {
+        if (failed) return route.continue();
+        failed += 1;
+        return route.abort();
+      });
+      const { page } = await openSite(context, site.origin);
+      await paste(page, pastedTable());
+      await page.click("#run-action");
+      const view = await finished(page);
+      assert.equal(failed, 1, "no download was made to fail");
+      assert.deepEqual(view.rows.map(({ driver }) => driver), ["promo", "price", "traffic"]);
+      assert.equal(await page.locator(".verdicts tr[data-input] .chip").count(), 3);
+      assert.equal((await workersLeft(page)).length, 1);
+      await context.close();
+    });
+  }
 });
 
 test("availability options reach the request", async () => {
@@ -122,13 +227,13 @@ test("availability options reach the request", async () => {
   assert.deepEqual(before.availability, Object.fromEntries(names.map((name) => [name, past])));
 
   await page.evaluate(() => { window.engineCalls = []; });
-  const choose = (name, option) => page.getByLabel(`When “${name}” is known`).selectOption({ label: option });
-  await choose("advance", "Known in advance");
-  await choose("forecast", "Only as a forecast");
-  await choose("past", "Only past values");
-  await choose("late", "Published late");
-  await page.getByLabel("Rows by which “late” is published late").fill("4");
-  await choose("unused", "Do not test");
+  const choose = (name, option) => availability(page, name).selectOption({ label: strings.availabilityOptions[option] });
+  await choose("advance", "known_future");
+  await choose("forecast", "forecast_proxy");
+  await choose("past", "past_only");
+  await choose("late", "delayed");
+  await delayOf(page, "late").fill("4");
+  await choose("unused", "skip");
   await page.click("#run-action");
   await page.waitForSelector(".result-footer", { state: "detached" });
   const view = await finished(page);
@@ -174,7 +279,7 @@ test("a paste with decimal commas runs to verdicts", async () => {
   const { page, context } = await open();
   const table = pastedTable();
   await paste(page, table);
-  await page.getByLabel("When “promo” is known").selectOption("known_future");
+  await availability(page, "promo").selectOption("known_future");
   await page.click("#run-action");
   const view = await finished(page);
   assert.equal(view.status, "screened");
@@ -389,12 +494,12 @@ test("keyboard alone completes the example", async () => {
   assert.equal(await page.locator(".verdicts tr[data-input]").count(), 7);
   assert.equal(await page.evaluate(() => document.activeElement.id), "verdicts-title");
 
-  await tabTo({ selector: "summary", text: "Details" });
+  await tabTo({ selector: "summary", text: strings.detailsAction });
   await page.keyboard.press("Enter");
   assert.ok(await page.locator(".verdicts details").first().evaluate((node) => node.open));
-  await tabTo({ selector: "button", text: "Download the checklist" });
+  await tabTo({ selector: "button", text: strings.downloadChecklist });
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
-  assert.equal(download.suggestedFilename(), "input-checklist.md");
+  assert.equal(download.suggestedFilename(), strings.checklistFile);
   await context.close();
 });
 
@@ -419,8 +524,8 @@ test("usable at 390 px", async () => {
   };
   await check("empty page");
   await paste(page, pastedTable());
-  await page.getByLabel("When “price” is known").selectOption("delayed");
-  await page.getByLabel("Rows by which “price” is published late").fill("5");
+  await availability(page, "price").selectOption("delayed");
+  await delayOf(page, "price").fill("5");
   await page.click("#advanced summary");
   await check("table and options");
   await context.close();
