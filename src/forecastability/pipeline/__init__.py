@@ -3,7 +3,7 @@
 Migration shim — the analyzer/pipeline/rolling-origin/robustness implementations
 moved to ``forecastability.use_cases`` in v0.5.0. This package keeps the legacy
 public API resolving through thin wrappers and a lazy ``__getattr__`` so it holds
-no static import edge into the use-case layer at module load. Remove in v0.7.0.
+no static import edge into the use-case layer at module load. Remove in v0.8.0.
 """
 
 from collections.abc import Sequence
@@ -124,7 +124,7 @@ __all__ = [
 
 # Lazy re-export targets whose canonical homes moved out of the pipeline package
 # in v0.5.0. Resolved on first access via importlib so this package keeps no
-# static import edge into use_cases/services at module load. Remove in v0.7.0.
+# static import edge into use_cases/services at module load. Remove in v0.8.0.
 _LAZY_EXPORTS = {
     "ForecastabilityAnalyzerExog": (
         "forecastability.use_cases.analyzer",

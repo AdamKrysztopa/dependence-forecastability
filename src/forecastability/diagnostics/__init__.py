@@ -27,7 +27,7 @@ def __getattr__(name: str) -> object:
     if name == "DocsCheckName":
         # Canonical location moved to use_cases.diagnostics.docs_contract in
         # v0.5.0; resolve lazily so this package keeps no static edge into the
-        # use-case layer. Remove this fallback in v0.7.0.
+        # use-case layer. Remove this fallback in v0.8.0.
         import importlib
 
         module = importlib.import_module("forecastability.use_cases.diagnostics.docs_contract")

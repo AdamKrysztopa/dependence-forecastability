@@ -1,5 +1,5 @@
 # Migration shim — see forecastability.domain.models.predictive_info_learning_curve
-# Remove this shim in v0.7.0
+# Remove this shim in v0.8.0
 from __future__ import annotations
 
 import warnings as _warnings

@@ -2,7 +2,7 @@
 
 Routing validation agent payload models have moved to
 :mod:`forecastability.adapters.agents.payloads.routing_validation_agent_payload_models`.
-This shim will be removed in v0.7.0.
+This shim will be removed in v0.8.0.
 """
 
 import warnings as _warnings

@@ -1,6 +1,6 @@
 # Migration shim — canonical location is
 # forecastability.use_cases.diagnostics.covariant_regression
-# Remove this shim in v0.7.0.
+# Remove this shim in v0.8.0.
 #
 # Names are resolved lazily through ``importlib`` so the public import path
 # keeps working without eagerly importing the use-case layer at module load.

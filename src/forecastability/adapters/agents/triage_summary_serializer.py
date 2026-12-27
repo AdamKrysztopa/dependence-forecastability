@@ -2,7 +2,7 @@
 
 Triage summary serializer has moved to
 :mod:`forecastability.adapters.agents.payloads.triage_summary_serializer`.
-This shim will be removed in v0.7.0.
+This shim will be removed in v0.8.0.
 """
 
 import warnings as _warnings

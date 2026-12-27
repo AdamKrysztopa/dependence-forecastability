@@ -1,5 +1,5 @@
 # Migration shim — canonical location is forecastability.domain.models.events
-# Remove this shim in v0.7.0
+# Remove this shim in v0.8.0
 from __future__ import annotations
 
 import warnings as _warnings

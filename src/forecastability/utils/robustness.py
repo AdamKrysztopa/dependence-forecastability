@@ -1,5 +1,5 @@
 # Migration shim — canonical location is forecastability.pipeline.robustness
-# Remove this shim in v0.7.0.
+# Remove this shim in v0.8.0.
 #
 # This module intentionally avoids a static ``import`` of the canonical
 # ``forecastability.pipeline`` package: a top-level import would re-introduce
