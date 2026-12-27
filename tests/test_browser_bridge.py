@@ -167,3 +167,14 @@ def test_example_yields_the_expected_verdicts() -> None:
     assert [(row.driver, row.verdict, row.reason) for row in view.rows] == [
         (driver.name, driver.expected_verdict, driver.expected_reason) for driver in example.drivers
     ]
+
+
+@pytest.mark.parametrize("seed", [2**32, 2**32 - 1, 2**32 - 99 - 8])
+def test_seed_beyond_the_limit_is_an_invalid_request(seed: int) -> None:
+    code, message = _error(screen_table(json.dumps(_request() | {"random_state": seed})))
+    assert code == "invalid_request"
+    assert "random_state" in message
+
+
+def test_largest_seed_is_screened() -> None:
+    _payload(screen_table(json.dumps(_request() | {"random_state": 2**32 - 100 - 8})))

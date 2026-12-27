@@ -10,6 +10,8 @@ from forecastability.domain.results.input_checks import InputCheckReport
 from forecastability.domain.results.input_screen import InputScreenResult
 from forecastability.domain.value_objects.availability import DriverAvailability
 
+_MAX_SEED = 2**32 - 1  # Limit of scikit-learn.
+
 
 class TableScreenSettings(BaseModel):
     """Everything that is asked of a table, apart from its values."""
@@ -30,7 +32,7 @@ class TableScreenSettings(BaseModel):
     trend_removal: Literal["none", "trailing_mean"] = Field(
         default="none", description="Whether slow trends are removed before the tests."
     )
-    random_state: int = Field(default=42, ge=0, description="Seed of the run.")
+    random_state: int = Field(default=42, ge=0, le=_MAX_SEED, description="Seed of the run.")
 
     @model_validator(mode="after")
     def _alpha_is_attainable(self) -> TableScreenSettings:
@@ -38,6 +40,17 @@ class TableScreenSettings(BaseModel):
         if self.alpha < smallest:
             raise ValueError(
                 f"alpha must be at least 1 / (n_surrogates + 1) = {smallest:g}, got {self.alpha:g}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _derived_seeds_are_valid(self) -> TableScreenSettings:
+        # Each surrogate and lag adds its number to the seed.
+        largest = _MAX_SEED - self.n_surrogates - self.max_lag
+        if self.random_state > largest:
+            raise ValueError(
+                f"random_state must be at most {largest} with these settings, "
+                f"got {self.random_state}"
             )
         return self
 
