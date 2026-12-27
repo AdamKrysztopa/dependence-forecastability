@@ -153,15 +153,19 @@ Paths without a prefix are under `src/forecastability/`.
 9. **Invalid input never yields a verdict**
    - `test_input_check_service.py::test_each_code` covers every code in section 2.2 for each column it applies to.
    - `test_table_screen.py::test_blocking_target_finding_refuses_run`, `::test_withheld_driver_has_finding_and_no_verdict`, and `test_table_screen_rendering.py::test_every_check_code_has_wording` pass.
+   - `test_tie_break_service.py::test_ties_near_a_large_level_are_separated_around_the_middle_value`, `::test_values_that_cannot_be_separated_are_rejected`, `test_input_check_service.py::test_target_that_cannot_be_separated_refuses_the_run`, `::test_driver_that_is_flat_where_the_forecast_can_use_it`, and `::test_a_huge_requested_lag_builds_no_lags` pass.
 10. **Splitting drivers across workers changes nothing**
-    - `test_table_screen.py::test_combined_parts_equal_one_run` (trend removal on and off, one withheld driver) and `::test_combine_rejects_mismatched_parts` pass.
+    - `test_table_screen.py::test_combined_parts_equal_one_run` (trend removal on and off, one withheld driver) and `::test_combine_rejects_mismatched_parts` pass; `::test_combine_rejects_other_target_values` covers the fingerprint.
+    - A browser test shows that the final view comes from one `present` call with every input in column order.
 11. **Typed surface and boundaries**
     - `InputScreenResult.tie_break: TieBreakProvenance | None` and `.trend_removal: TrendRemovalProvenance | None`, both `None` by default: `test_input_screen.py::test_provenance_fields_default_to_none`.
     - `test_public_api_contract.py` passes unchanged.
     - `test_architecture_boundaries.py` treats `browser_bridge` as a transport adapter and also scans `adapters/rendering/`.
     - `test_import_surface.py` shows that importing the bridge loads none of `pydantic_settings`, `statsmodels`, or `matplotlib`.
-12. **Accessibility and layout**
+12. **Accessibility, layout, and recovery**
     - `e2e.test.mjs` › `keyboard alone completes the example`, `usable at 390 px`, `verdict chips have text labels`. Light and dark screenshots are reviewed by the lead.
+    - Browser tests assert that the engine recovers: a run is stopped and then started again; one download fails and the next attempt works; and one worker is left after a run.
+    - A browser test replays the printed Python call on the downloaded table, starting from a semicolon CSV with decimal commas, and gets the same rows.
 13. **Honest limits are visible**
     - The page, the how-to, and the release notes state the figures in section 2.5 and the sentence "'Exclude' means no signal was found, not that there is no effect" or the writer's equivalent.
 14. **Gates**
@@ -192,9 +196,10 @@ Order inside `run_input_screen` (fixed): validate settings; validate the raw tar
 1. **Tie-break (F01).** `break_ties(series, *, random_state) -> tuple[np.ndarray, TieBreakProvenance | None]`.
    - Trigger: any repeated value in the series the tests will use. No repeats: return the same object and `None`.
    - Otherwise $y'_t = y_t + a(2u_t - 1)$, with $u_t$ from `np.random.default_rng(np.random.SeedSequence(random_state, spawn_key=(1,))).random(n)`. It is drawn once, before the driver loop and before any worker starts.
+   - Fallback: if any value still repeats after this step, the jitter is applied in centred coordinates, $(y_t - r) + a(2u_t - 1)$, with the same $a$ and $u_t$ and $r$ = `distinct[distinct.size // 2]`; `centred` is then `True`. If values still repeat, `ValueError` is raised; in the table screen this is the finding `inseparable_values`. Results without leftover ties are bit-identical to the audited form above.
    - Do not use `Generator.uniform`, and do not use `SeedSequence.spawn(1)[0]`, which gives a different stream. The surrogate phases use `default_rng(random_state)` with no spawn key, so the streams are separate.
    - Drivers are never jittered. There is no switch: this is a correctness fix.
-   - `TieBreakProvenance`: `method: Literal["uniform_cell_jitter"]`, `n_repeated`, `share_repeated`, `half_width`, `random_state`.
+   - `TieBreakProvenance`: `method: Literal["uniform_cell_jitter"]`, `n_repeated`, `share_repeated`, `half_width`, `random_state`, `centred: bool = False`.
 2. **Trend removal (F02).** `trend_removal: Literal["none", "trailing_mean"] = "none"`; the page sends `"trailing_mean"`.
    - Drop the first $W - 1$ rows of every column, so all columns stay aligned. `InputScreenResult.n_observations` is the number of rows tested; `TrendRemovalProvenance.rows_dropped` holds $W - 1$.
    - Target: always processed. A driver with 12 or fewer distinct values: values untouched. Every other driver: processed.
@@ -208,11 +213,14 @@ Order inside `run_input_screen` (fixed): validate settings; validate the raw tar
    | Code | Target | Driver |
    | --- | --- | --- |
    | `missing_values`, `non_finite_values`, `constant_column`, `length_mismatch`, `only_a_trend` | refuse | withhold |
+   | `inseparable_values` (repeated values cannot be separated) | refuse | – |
    | `history_too_short` | refuse | – |
    | `max_lag_reduced` | adjusted | – |
    | `no_lag_after_reduction` | – | withhold |
    | `retention_not_measurable`, `repeated_values`, `zero_heavy_target` | notice | – |
 
+   - A driver is also withheld as `constant_column` when it does not vary in any row the forecast could use. With $m$ its smallest legal lag and `start` $= W - 1$ (0 with removal off), this holds if $m \le L$ and the raw values `x[start : n - m]` are all equal. The wording says that the column has one value in every row the forecast could use.
+   - A requested lag is never turned into a list of lags, so a very large request costs nothing.
    - `repeated_values` describes the column as supplied. Whether ties were actually broken is read only from `tie_break`, because ties are judged after trend removal.
    - If every driver is withheld, the status is `refused`.
    - `zero_heavy_target` is `classify_demand_pattern(raw target).is_intermittent`, run only when the target has no blocking finding; `share` is `zero_share`.
@@ -224,20 +232,22 @@ Order inside `run_input_screen` (fixed): validate settings; validate the raw tar
    - Retention at every lag needs about $11L$ rows without removal and $W - 1 + 11L$ with it (519 for $L = 40$). Below that, `retention_not_measurable` is reported.
    - On the page, the largest lag starts at $\max(40, H)$ and cannot be set below $\max(H, 7)$. Otherwise a long horizon would exclude every past-only input just because of a page default.
 5. **Correlation (F04).** Pearson with `math.fsum` on the columns as supplied, all rows, before trend removal. It is the number the visitor gets from Excel, labelled "correlation of your columns as given" (writer's wording).
+   - For each column, only if `max - min <= 1e-6 * max(abs(x))`, `x[0]` is subtracted before the mean. Deviations are always scaled by a power of two, which is exact. Ordinary columns keep their bits: `test_same_period_correlation.py::test_ordinary_columns_keep_their_exact_bits` (600 pairs).
 6. **Table screen (F05).** `run_table_screen(request, *, n_jobs=1) -> TableScreenResult` returns checks, correlations, and the screen. `combine_table_screens(parts)` joins single-driver results and raises `ValueError` unless settings (ignoring availability), length, effective `max_lag`, target findings, tie-break, and target trend provenance agree. Tie-break and trend provenance are compared only between parts that have a screen. A part whose driver is withheld contributes its findings. Rows, correlations, availability and `driver_operations` are joined in request order. The page sends every tested driver, including withheld ones. Correlations cover screened drivers only.
+   - `target_fingerprint` is the SHA-256 over the row count and the float64 bytes of the target as supplied. `combine_table_screens` rejects parts whose fingerprints differ.
 7. **Bridge (F07).** Four `str -> str` functions, one line of delegation each: `inspect_table`, `screen_table`, `present_screens`, `example_table`. Each returns a `BridgeReply`. A refused table is `ok=True` with `status="refused"`; it is not an error.
    - `example_table` copies `name`, `description`, `expected_verdict`, and `expected_reason` from `DemandDriverTruth`, and takes the label from `verdict_label`. The request uses `truth.target_name`, `truth.horizon` (7), `truth.max_lag` (21), `truth.availability()`, and `trend_removal="trailing_mean"`; other settings keep their defaults.
 8. **Presenter (F06)**, in `adapters/rendering/table_screen.py`.
    - `check_message(finding) -> CheckMessage` formats a template from `_CHECK_TEXTS: dict[tuple[InputCheckCode, scope], str]` with the finding's `column`, `count`, `share`, `first_position + 1`, `requested`, and `used`.
    - `present_table_screen(result)` sets `python_call=None` when the run is refused.
-   - `render_python_call(result) -> str` reads `table = pd.read_csv("your_table.csv")`, quotes names with `repr`, and includes screened drivers only.
+   - `render_python_call(result) -> str` reads `table = pd.read_csv("screened_table.csv", float_precision="round_trip")`, quotes names with `repr`, and includes screened drivers only. The page offers `screened_table.csv` under "Download the table as read".
 
 ### 2.3. Mathematical invariants
 
 | Invariant | Statement | Enforced by |
 | --- | --- | --- |
 | A — tie-free identity | if all $y_t$ are distinct, `break_ties(y)` returns `y` itself, and with default arguments every result equals 0.6.0. | `test_tie_break_service.py::test_tie_free_target_is_same_object`, the untouched fixture, and M1. |
-| B — the jitter stays inside its cell | $\lvert y'_t - y_t\rvert \le a$. When $a = \Delta / 2$, values from different levels keep their order. | `test_tie_break_service.py::test_jitter_stays_inside_cell`, which allows for floating-point rounding. |
+| B — the jitter stays inside its cell | $\lvert y'_t - y_t\rvert \le a$. In centred form, $y_t$ is replaced by $y_t - r$. When $a = \Delta / 2$, values from different levels keep their order. | `test_tie_break_service.py::test_jitter_stays_inside_cell`, which allows for floating-point rounding. |
 | C — causal level | for a fixed operation, the processed value at $t$ depends only on $x_s$ with $s \le t$. | `test_trend_removal_service.py::test_processed_values_are_causal`, which changes every value from $t_0$ on and requires identical earlier output. |
 | D — separability | the jitter depends only on the prepared target and `random_state`; $W$ depends only on $L$; $L$ depends only on the request and $n$; the operation depends only on its own column. So single-driver results combine to the joint result. | `test_table_screen.py::test_combined_parts_equal_one_run`. |
 | E — no verdict from invalid input | `status == "refused"` if and only if `screen is None`, and the screen's rows equal `checks.screened_drivers` in order. | validators on `TableScreenResult` and `InputCheckReport`. |
@@ -300,7 +310,7 @@ Growth series were logged before the filter in this table only. Trailing and cen
 - The every-gate tier is a regression check, not calibration evidence: with the tie fix off it catches only the counts shape (4 of 10).
 - If the every-gate tier fails, run the full tier and find the cause. Do not change seeds or bounds to pass.
 - The every-gate tie bound, 2 of 40 pooled, is met exactly with the fixed seeds. The statistician accepts this for a regression check.
-- Full calibration runs on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI.
+- Full calibration runs on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI. The workflow applies the wider rule of Phase 5.
 
 **Panel, seed 42, final rule.** 7 of 7 at `max_lag` 21 and 40. With growth or decline multiplied into every column: 5 of 7 with removal off, 7 of 7 with it on. On panel seeds 1–8 at `max_lag=21`, `filters_invoiced` was right 4 of 8 (plain, off), 5 of 8 (plain, on), 6 of 8 (trended, off), and 4 of 8 (trended, on).
 
@@ -344,15 +354,15 @@ Phases group the work by kind. Work proceeds in the order of the routing table, 
 
 **Acceptance criteria:**
 
-- `TableScreenRequest`: `columns`, `target`, `horizon`, `availability`, `max_lag=40`, `n_surrogates=99`, `alpha=0.01`, `significance_correction="romano_wolf"`, `trend_removal="none"`, `random_state=42`. Names are unique, the target is present, and the other columns equal the availability keys: `test_table_screen.py::test_request_validation`.
+- `TableScreenRequest`: `columns`, `target`, `horizon`, `availability`, `max_lag=40`, `n_surrogates=99`, `alpha=0.01`, `significance_correction="romano_wolf"`, `trend_removal="none"`, `random_state=42`. Names are unique, the target is present, and the other columns equal the availability keys: `test_table_screen.py::test_request_validation`. Limits: `max_lag <= 400`, `horizon <= 400`, `n_surrogates <= 1999`.
 - `None` in `TableColumn.values` means missing. A "Do not test" column is not sent.
 - All models below are frozen, with sequences as tuples. Field lists:
 
   | Model | Fields |
   | --- | --- |
-  | `InputCheckFinding` | `code: InputCheckCode` = `Literal["missing_values", "non_finite_values", "constant_column", "length_mismatch", "only_a_trend", "history_too_short", "max_lag_reduced", "no_lag_after_reduction", "retention_not_measurable", "repeated_values", "zero_heavy_target"]`; `scope: Literal["target", "driver"]`; `column: str`; `severity: Literal["blocking", "adjusted", "notice"]`; `action: Literal["refused_run", "withheld_driver", "reduced_max_lag", "none"]`; `count: int \| None`; `share: float \| None`; `first_position: int \| None` (zero-based); `requested: int \| None`; `used: int \| None` |
+  | `InputCheckFinding` | `code: InputCheckCode` = `Literal["missing_values", "non_finite_values", "constant_column", "length_mismatch", "only_a_trend", "history_too_short", "max_lag_reduced", "no_lag_after_reduction", "retention_not_measurable", "repeated_values", "zero_heavy_target", "inseparable_values"]`; `scope: Literal["target", "driver"]`; `column: str`; `severity: Literal["blocking", "adjusted", "notice"]`; `action: Literal["refused_run", "withheld_driver", "reduced_max_lag", "none"]`; `count: int \| None`; `share: float \| None`; `first_position: int \| None` (zero-based); `requested: int \| None`; `used: int \| None` |
   | `InputCheckReport` | `findings: tuple[InputCheckFinding, ...]`; `runnable: bool`; `n_observations: int` (raw rows); `requested_max_lag: int`; `effective_max_lag: int \| None`; `screened_drivers: tuple[str, ...]`; `withheld_drivers: tuple[str, ...]` |
-  | `TableScreenResult` | `status: Literal["screened", "refused"]`; `settings: TableScreenSettings` (all request fields except `columns`; `max_lag` is the requested value); `checks: InputCheckReport`; `correlations: tuple[DriverCorrelation, ...]` (`driver: str`, `same_period: float`); `screen: InputScreenResult \| None` |
+  | `TableScreenResult` | `status: Literal["screened", "refused"]`; `settings: TableScreenSettings` (all request fields except `columns`; `max_lag` is the requested value); `target_fingerprint: str` (required); `checks: InputCheckReport`; `correlations: tuple[DriverCorrelation, ...]` (`driver: str`, `same_period: float`); `screen: InputScreenResult \| None` |
   | `TableScreenView` (adapter) | `status`; `rows: tuple[TableScreenRowView, ...]`; `withheld: tuple[WithheldDriverView, ...]`; `check_messages: tuple[CheckMessage, ...]`; `preparation_notes: tuple[str, ...]`; `package_version: str` (from `forecastability.__version__`); `checklist_markdown: str`; `python_call: str \| None` (`None` when refused); `result: TableScreenResult` |
   | `TableScreenRowView` (adapter) | `driver`; `verdict` (code); `verdict_label`; `reason` (code); `reason_text`; `availability_text`; `caution_texts`; `same_period` |
   | `WithheldDriverView` (`adapters/rendering/table_screen.py`) | `driver: str` (column name); `availability_text: str` (from `availability_text`); `messages: tuple[str, ...]` (its blocking findings as text; validator: non-empty) |
@@ -398,7 +408,8 @@ flowchart LR
 **Acceptance criteria:**
 
 - `adapters/rendering/input_screen.py` gains `verdict_label`, `reason_text`, `caution_text`, and `availability_text` over the existing private dictionaries, whose names stay.
-- `test_table_screen_rendering.py::test_python_call_reproduces_screen` supplies `your_table.csv`, runs the printed call, and gets the same rows. The call uses the effective `max_lag`.
+- `test_table_screen_rendering.py::test_python_call_reproduces_screen` supplies `screened_table.csv`, runs the printed call, and gets the same rows. The call uses the effective `max_lag`.
+- The forecast-prep hand-off (`services/forecast_prep_availability.py`) adds a note when lags were cleared with trend removal: the model needs inputs prepared the same way, or the inputs tested again in the form the model will use.
 - `test_browser_bridge.py::test_round_trip`, `::test_invalid_request_is_reported`, and `::test_refused_table_is_ok` pass.
 - `test_table_screen_rendering.py::test_every_check_code_has_wording` asserts that the keys of `_CHECK_TEXTS` equal every code and scope pair allowed by the table in section 2.2, and that each pair renders non-empty text without `{`, `None`, or the raw code.
 - Reviewer item 11 passes.
@@ -418,7 +429,9 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 - Three stacked steps: "Your table", "What you forecast and when each input is known", "Verdicts". One column, at most 1040 px wide; flat sheets; one accent colour; verdict colours used only for verdicts.
 - The one bold element is the **availability ruler**: each input is a band on a shared time axis, solid where the real value is known, hatched where only a forecast is, with a line where the forecast is made. Verdict rows repeat it as a small signal-by-lag strip.
 - Options per input: "Known in advance", "Only as a forecast", "Only past values" (default), "Published late by N rows", "Do not test". Slow-trend removal is a visible checkbox, on by default. The largest lag sits under "Advanced".
-- Results: verdict table, "What was checked and changed", correlation against verdict, then downloads (checklist as Markdown, result as JSON) and "Copy the Python call". Elapsed time and package version are in the footer.
+- Results: verdict table, "What was checked and changed", correlation against verdict, then downloads (checklist as Markdown, result as JSON, and the table as read, `screened_table.csv`) and "Copy the Python call". Elapsed time and package version are in the footer.
+- The parser reads date-times with a time or an offset as the date column; keeps a record of separators only, whose cells are missing; stops on malformed quoting; and leaves out empty rows at the end of a paste, with a visible note.
+- The largest lag and the horizon are limited to 400. The preview shortens only fractional numbers.
 - "Try the example" loads the example and starts screening at once.
 - The sheet preview numbers data rows from 1 and leaves the header unnumbered, so row numbers in messages match the preview.
 - Errors say what is wrong, where, and how to fix it. "Surrogate", "nats", "mutual information", and "p-value" appear only in the details view.
@@ -438,6 +451,7 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 
 - Reviewer items 1, 2, 4, 5, and 12 pass.
 - `uv run python scripts/build_site.py` writes `outputs/site/`, with a third-party licence notice, and fails on a wrong hash: `test_build_site.py::test_hash_mismatch_fails`, `::test_build_json_matches_wheel`.
+- `scripts/build_site.py` copies only git-tracked files under `site/` and records them in `build.json` (`site_files`). `--check` fails on extra, missing, or edited files: `test_build_site.py::test_untracked_file_is_not_copied`, `::test_check_detects_an_extra_file`, `::test_check_detects_an_edited_page_file`.
 - `view.mjs` uses `textContent`, never `innerHTML`; there is no inline script or style: `test_build_site.py::test_site_has_no_inline_code`.
 
 ### Phase 4 — Tests, fixtures, and measurements
@@ -457,7 +471,7 @@ scripts/build_site.py  ->  outputs/site/ = site/ + pyodide/ + wheels/ + build.js
 **Acceptance criteria:**
 
 - `ci.yml` gains a site job on Linux x86-64: build the site, then run the Node, parity, and browser tests; it reports M2.
-- The main CI job deselects `calibration` with `-m "not perf_budget and not calibration"`. A scheduled weekly job, which can also be started by hand, runs `uv run pytest -q -ra -n auto -m calibration`.
+- The main CI job deselects `calibration` with `-m "not perf_budget and not calibration"`. A scheduled weekly job, which can also be started by hand, runs `uv run pytest -q -ra -n auto -m calibration`. That workflow, `calibration.yml`, also runs on a pull request when any package code outside `adapters/` changes, or the dependency files.
 - `pages.yml` is separate from `publish-pypi.yml`, whose name is bound to PyPI Trusted Publishing. It builds the wheel and site from one commit, uses actions pinned by full SHA, and starts only by `workflow_dispatch`, so a merge alone publishes nothing.
 - `dependabot.yml` covers npm in `/tests/site`. Pyodide updates are manual, because the pin also lives in `runtime.lock.json`.
 
@@ -521,20 +535,33 @@ No technical question is open. Two items are **owner-gated**:
 
 **Sign-offs:** `statistician` — signed off 2026-12-27; `software_architect` — signed off 2026-12-27. Step-3 audit (tie-break): passed; step-4 audit (trend removal, calibration tiers): passed; boundary check (table screen, bridge): passed, schema frozen (2026-12-27).
 
+**Independent reviews:** concern screen (5 concerns) and cross-model review (10 findings); all closed on 2026-12-27, three by statistician decision (centred tie-break fallback, extreme-magnitude correlation, withholding a driver with no visible variation). Additive schema changes after the freeze: `target_fingerprint`, `centred`, `inseparable_values`, and the request limits.
+
+**Known and accepted, not fixed:** values near 1e308 overflow and end as an internal error.
+
 ## 6. Measurement record
 
 Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Spike values are from 2026-12-27 on Apple silicon, Pyodide under Node, before the new arithmetic existed. They do not count as release evidence. Neither do values marked "interim": they come from the implementation revision, and the analyst repeats them on the final revision. Pairs are `known_future` / `past_only`; tie shapes are in the order continuous, integer, counts, zero-heavy.
 
 | # | Measurement | Spike or interim value | Release value |
 | --- | --- | --- | --- |
-| M1 | Tie-free results against the 0.6.0 wheel, byte comparison | – | Pending |
-| M2 | Differing floats, page against native: Apple silicon; Linux x86-64 | Spike: 0 of 326. Interim: 0 of 695 between the page (headless Chromium, three workers) and the native bridge on Apple silicon, example with trend removal on. Linux: not measured | Pending |
-| M3 | Example end to end in headless Chromium: one worker; pool | 61 s on one thread (53 s compute; native 31 s). Interim: last verdict at 37 s on the pool of three, 29 s with four (headless Chromium, 12-core Apple silicon, local files) | Pending |
-| M4 | Tied-target false alarms, four shapes, of 40 | Integer 12 of 40 in 0.6.0. Interim, not excluded: every gate 0, 0, 1, 1 of 10; full tier 0, 0, 1, 1 of 40, and 0 of 40 for integer at `max_lag=40` | Pending |
-| M5 | Trending false alarms by case and role, `max_lag` 10, 21, 40 | Interim, significant. Every gate, of 10: 0 everywhere; removal off: linear 9 / 9, growth 10 / 10. Full tier, of 40: lag 21: linear 0 / 1, walk 0 / 0, growth 0 / 0; lag 10, n = 730: 0 / 2, 0 / 0, 0 / 1; lag 10, n = 88: 0 / 1, 1 / 0, 0 / 0; removal off at lag 21: linear 39 / 38, growth 40 / 40; step flag: additive 1 / 1, multiplicative 0 / 0 | Pending |
-| M6 | Real data with page defaults: verdict counts with trend removal on and off | Not run with the final rules | Pending |
-| M7 | Bytes transferred on a cold visit | 42.2 MB raw | Pending |
-| M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores. Interim: every gate 2 min 1 s; full tier 9 min 33 s on 12 cores | Pending |
+| M1 | Tie-free results against the 0.6.0 wheel, byte comparison | – | Equal in 11 of 11 tie-free tables (the example and 10 made-up tables; 121 to 1,200 rows, horizon 1 to 30, `max_lag` 10 to 40, all four roles); same NumPy, SciPy and scikit-learn versions on both sides; Apple silicon |
+| M2 | Differing floats, page against native: Apple silicon; Linux x86-64 | Spike: 0 of 326. Interim: 0 of 695 between the page (headless Chromium, three workers) and the native bridge on Apple silicon, example with trend removal on. Linux: not measured | Apple silicon: 0 of 1,362, decisions equal (headless Chromium, `4e81e77`). Linux x86-64: not measured (needs CI) |
+| M3 | Example end to end in headless Chromium: one worker; pool | 61 s on one thread (53 s compute; native 31 s). Interim: last verdict at 37 s on the pool of three, 29 s with four (headless Chromium, 12-core Apple silicon, local files) | Cold, median of three, `4e81e77`, Apple M4 Pro (12 cores), local files, so no download time. Machine not idle: other jobs were running. Round 1 (load 4.2 at start): pool of three 33.3 s, one worker 58.9 s. Round 2 (load 2.3 at start, up to 11 during the round): 31.3 s and 60.5 s. Engine start, included: 4.3 to 4.4 s |
+| M4 | Tied-target false alarms, four shapes, of 40 | Integer 12 of 40 in 0.6.0. Interim, not excluded: every gate 0, 0, 1, 1 of 10; full tier 0, 0, 1, 1 of 40, and 0 of 40 for integer at `max_lag=40` | Not excluded. Every gate: 0, 0, 1, 1 of 10. Full tier: 0, 0, 1, 1 of 40; integer at `max_lag=40`: 0 of 40. All bounds met |
+| M5 | Trending false alarms by case and role, `max_lag` 10, 21, 40 | Interim, significant. Every gate, of 10: 0 everywhere; removal off: linear 9 / 9, growth 10 / 10. Full tier, of 40: lag 21: linear 0 / 1, walk 0 / 0, growth 0 / 0; lag 10, n = 730: 0 / 2, 0 / 0, 0 / 1; lag 10, n = 88: 0 / 1, 1 / 0, 0 / 0; removal off at lag 21: linear 39 / 38, growth 40 / 40; step flag: additive 1 / 1, multiplicative 0 / 0 | Significant, of 40, removal on. Lag 40: 0 / 0 for linear, walk and growth. Lag 21: linear 0 / 1, walk 0 / 0, growth 0 / 0. Lag 10, n = 730: 0 / 2, 0 / 0, 0 / 1; n = 88: 0 / 1, 1 / 0, 0 / 0. Step flag: additive 1 / 1, multiplicative 0 / 0. Removal off, lag 21: linear 39 / 38, growth 40 / 40. All bounds met; lag 40 has no test |
+| M6 | Real data with page defaults: verdict counts with trend removal on and off | Not run with the final rules | Use / borderline / exclude, removal on; off in brackets. **Favorita**, 45 stores, closed days interpolated: `promo_items` 31/0/14 (41/0/4), `holiday` 17/0/28 (12/0/33), `payday` 2/0/43 (4/0/41), `transactions` 23/13/9 (15/13/17), `oil_price` 0/1/44 (0/0/45); 33 stores changed a verdict. **Rossmann**, 60 stores: `customers` 43/9/8 (41/16/3), `promo` 60/0/0 (59/0/1), `school_holiday` 12/0/48 (13/0/47), `state_holiday` 11/0/9 (12/0/8) and withheld as constant in 40; 24 stores changed; tie-break in 6 of 60 (60 of 60). **Bike**, blocks of 24 rows because the file has no dates: all three weather inputs excluded (same). No run refused |
+| M7 | Bytes transferred on a cold visit | 42.2 MB raw | Raw bytes, local server without compression: 0.16 MB before the first click, 42.80 MB after the example, on one worker or the pool, with a normal on-disk browser cache. With an in-memory cache (a fresh Playwright context) the pool fetched the two largest files three times: 90.06 MB. `outputs/site/`: 42.98 MB, 40 files |
+| M8 | Time added to the standard gate by the every-gate tier; time of the full calibration tier | Full tier before the split: trend plus tie calibration 7 min 45 s on 12 cores. Interim: every gate 2 min 1 s; full tier 9 min 33 s on 12 cores | 11 test processes, Apple M4 Pro, other jobs running. Every-gate tier alone: 1 min 54 s (load 4.7 at start). Full tier: 9 min 27 s (load 7.4 at start) |
+
+M2, M3, M6, and M7 above were measured on `4e81e77`, before the review fixes. They are repeated on the final revision and recorded here:
+
+| # | Final revision | Value |
+| --- | --- | --- |
+| M2 | Pending | Pending |
+| M3 | Pending | Pending |
+| M6 | Pending | Pending |
+| M7 | Pending | Pending |
 
 ## 7. Risk register
 
@@ -549,3 +576,4 @@ Filled in by the `analyst`; the same numbers go to `docs/releases/v0.7.0.md`. Sp
 | R7 | Seven out of seven on seed 42 is read as an accuracy rate. | A note beside the example; reviewer items 1 and 13; the writer's brief repeats the rule. | `documenter` |
 | R8 | Trend removal is not calibrated at small `max_lag`. | The `max_lag=10` test decides. If n = 730 misses its bound, the `max_lag` floor is raised; if only n = 88 misses, the minimum row count is raised. This plan is then amended. | `statistician` |
 | R9 | The calibration tests make the standard gate too slow. | Two tiers (section 2.4). Every gate runs seeds 0–9 as a regression check. The `calibration` marker runs all 40 seeds and every bound on the final release revision; on any change to the screen, tie-break, trend, surrogate, scorer, or correction code, or to the NumPy, SciPy, or scikit-learn versions; and weekly in CI. | `tester` |
+| R10 | Under "Only as a forecast" the screen tests only real values from at least `horizon` rows back. An input with a same-period effect can be excluded although a good forecast of it would help. Example: temperature on the bike-sharing series, correlation 0.63, verdict exclude. | The how-to explains it and suggests screening once as "Known in advance" for the best case. The page says so next to the option. | `documenter` |
