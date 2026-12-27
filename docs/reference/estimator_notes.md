@@ -50,7 +50,7 @@ Phase randomisation keeps the power spectrum, and with it the linear autocorrela
 
 Limits:
 
-- The null assumes a stationary series. Trends and random walks look dependent on almost anything; difference or detrend them first. In a check with 21 pairs of unrelated random walks of 200 points, tested at `alpha = 0.05`, the cross-AMI test of the input screen found a significant signal in 6.
+- The null assumes a stationary series. Trends and random walks look dependent on almost anything; difference or detrend them first. In a check with 21 pairs of unrelated random walks of 200 points, tested at `alpha = 0.05`, the input screen found a significant signal in 6.
 - The surrogates are continuous and close to Gaussian. For skewed, tied, or zero-inflated series the null is approximate.
 - With $B$ surrogates the smallest attainable p-value is $1/(B+1)$: 0.01 for 99 and 0.001 for 999. `min_attainable_p` reports it.
 - When a tie-heavy series is routed to the Gaussian-copula estimator, its surrogates are scored with the same estimator.
@@ -68,7 +68,7 @@ Limits:
 - The default band is two-sided, and only its upper edge flags a lag. At `alpha = 0.05` that is a one-sided 2.5% test per lag. Over 40 lags, about one false flag is expected.
 - Use at least 999 surrogates with a correction. `"bh"` and `"by"` compare p-values with a threshold that shrinks with the number of lags, so with too few surrogates they cannot flag a single strong lag. For 40 lags at `alpha = 0.05`, `"bh"` needs 799 and `"by"` 3422. The library warns below that number.
 - With a correction, a lag that is not significant gets an upper band of `inf`.
-- `run_input_screen` uses one Romano–Wolf decision over the legal lags of each driver and over two tests, one-sided, at `alpha = 0.01`. The second test scores the driver against the target's innovations: the residual of a linear regression on `min(max_lag, n // 20)` of the target's values known at the forecast origin, refitted on every surrogate. Each test is standardised by the mean and spread of its maximum over lags. The error rate is approximate and holds per driver; there is no correction across drivers.
+- `run_input_screen` uses the Romano–Wolf decision over the legal lags of each driver, one-sided, at `alpha = 0.01`. It does not correct across drivers.
 
 `TriageResult.significance` records the choice: the correction, the error rate it controls, the level, the number of surrogates, and the estimator. It is `None` when no surrogates were computed.
 

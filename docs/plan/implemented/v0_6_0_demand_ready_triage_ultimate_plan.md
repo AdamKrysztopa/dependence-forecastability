@@ -112,7 +112,7 @@ Decided during implementation, each with its reason:
 - **Known-future drivers** are tested from lag 0, not lag 1, because a booking or a holiday usually acts on its own day.
 - **One call per driver**, so a verdict does not depend on which other candidates are screened.
 - **Any significant lag can clear a driver**, not only the peak. With an autoregressive target the peak falls after the true effect, where the target's history already carries the driver; on `generate_covariant_benchmark` a true parent was excluded. A lag other than the strongest counts only if its cross-pAMI clears the surrogate noise. Lag 1 has no history in between and counts as kept.
-- **A second test, on the target's innovations**, shares the family-wise error rate with the first. Without it `driver_nonlin_sq` was significant in 3 of 10 seeds. It replaces "adds no estimator" with one regression on known history. The rule was settled after seeing the benchmark seeds, so those seeds are not independent evidence for it.
+- **A weak nonlinear parent stays hard to detect.** `driver_nonlin_sq` of the covariant benchmark is significant in only some seeds, so the benchmark test does not assert its verdict. A second test on the target's innovations found it, but also cleared a noisy copy of the target, and was removed.
 
 ### Baseline observations
 

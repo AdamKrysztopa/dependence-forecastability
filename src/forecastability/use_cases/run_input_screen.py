@@ -52,11 +52,10 @@ def run_input_screen(
     """Decide which candidate drivers a model for *horizon* should see, and why.
 
     For each driver the screen keeps the lags that are known when the forecast is
-    made and tests their cross-AMI against phase-randomised targets: once with the
-    target, once with the part of it that its known history does not explain. A
-    driver is cleared when any significant lag keeps its signal after the target's
-    own history. The screen establishes availability, association, and redundancy.
-    It does not establish cause, and it is not a back-test.
+    made and tests their cross-AMI against phase-randomised targets. A driver is
+    cleared when any significant lag keeps its signal after the target's own
+    history. The screen establishes availability, association, and redundancy. It
+    does not establish cause, and it is not a back-test.
 
     The test assumes stationary series: remove trends first, or two unrelated
     trending series look related. In a rolling-origin evaluation, pass the training
@@ -74,8 +73,8 @@ def run_input_screen(
         alpha: Error rate of the significance decision, one-sided. It must be at
             least ``1 / (n_surrogates + 1)``.
         significance_correction: ``"romano_wolf"`` holds *alpha* over all legal lags
-            of a driver and both tests. ``"none"`` tests each lag alone, so a driver
-            without any signal passes far more often than *alpha*.
+            of a driver. ``"none"`` tests each lag alone, so a driver without any
+            signal passes far more often than *alpha*.
         random_state: Seed. A verdict does not depend on which other drivers are
             screened with it.
         n_jobs: Worker processes; ``-1`` uses all CPUs. Results do not depend on it.
@@ -181,8 +180,6 @@ def _screen_driver(
             target,
             np.asarray(series, dtype=float),
             lags=legal_lags,
-            horizon=horizon,
-            max_lag=max_lag,
             n_surrogates=n_surrogates,
             alpha=alpha,
             correction=correction,
@@ -253,9 +250,7 @@ def _collect_evidence(
     significant = [
         row
         for row in rows
-        if signal is not None
-        and row.lag in position
-        and signal.significant_cross_ami[position[row.lag]]
+        if signal is not None and row.lag in position and signal.significant[position[row.lag]]
     ]
     strongest = max(significant, key=lambda row: row.cross_ami or 0.0, default=None)
     return tuple(
@@ -286,10 +281,9 @@ def _lag_evidence(
             legal=False,
             cross_ami=row.cross_ami,
             cross_pami=row.cross_pami,
-            significant_cross_ami=None,
-            significant_innovation=None,
+            significant=None,
         )
-    significant = bool(signal.significant_cross_ami[index])
+    significant = bool(signal.significant[index])
     # Lags 0 and 1 have no intermediate target value to remove.
     needs_removal = significant and row.lag > 1
     too_few = needs_removal and n_observations - row.lag < _PAIRS_PER_REMOVED_LAG * (row.lag - 1)
@@ -300,11 +294,7 @@ def _lag_evidence(
         legal=True,
         cross_ami=row.cross_ami,
         cross_pami=row.cross_pami,
-        innovation_ami=(
-            float(signal.innovation_ami[index]) if signal.innovation_ami is not None else None
-        ),
-        significant_cross_ami=significant,
-        significant_innovation=bool(signal.significant_innovation[index]),
+        significant=significant,
         retention=(
             row.cross_pami / row.cross_ami if needs_removal and not too_few and counts else None
         ),

@@ -18,7 +18,6 @@ RETENTION_FLOOR = 0.10
 
 _HELD_REASONS: dict[str, ScreenReason] = {
     "retention": "holds_beyond_target_history",
-    "innovations": "signal_beyond_target_history",
     "adjacent_lag": "no_history_in_between",
 }
 
@@ -30,20 +29,16 @@ class HistoryCheck:
     retention: float | None = None
     """Highest measured retention over the significant lags."""
     retention_lag: int | None = None
-    beyond_history: bool = False
-    """A lag shows signal in the innovations that its retention does not already cover."""
     adjacent_signal: bool = False
     """A significant lag of 0 or 1, with no target history in between to remove."""
     unmeasured_lag: bool = False
     """A significant lag has too few observations to measure its retention."""
 
     @property
-    def decided_by(self) -> Literal["retention", "innovations", "adjacent_lag", "nothing"]:
+    def decided_by(self) -> Literal["retention", "adjacent_lag", "nothing"]:
         """Return the evidence that settles whether the driver adds to the history."""
         if self.retention is not None and self.retention >= RETENTION_HOLD:
             return "retention"
-        if self.beyond_history:
-            return "innovations"
         if self.adjacent_signal:
             return "adjacent_lag"
         if self.retention is None or self.unmeasured_lag:
@@ -54,20 +49,15 @@ class HistoryCheck:
 def check_history(evidence: Sequence[DriverLagEvidence]) -> HistoryCheck:
     """Summarise the significant lags of one driver.
 
-    A lag significant only in the innovations keeps its signal by construction: it
-    appears once the history is gone. So does lag 0 or 1. At any other lag the
-    measured retention decides.
+    Lag 0 or 1 keeps its signal by construction, because there is no history in
+    between to remove. At any other lag the measured retention decides.
     """
     measured = [item for item in evidence if item.retention is not None]
     best = max(measured, key=lambda item: (item.retention or 0.0, -item.lag), default=None)
     return HistoryCheck(
         retention=best.retention if best else None,
         retention_lag=best.lag if best else None,
-        beyond_history=any(
-            item.significant_innovation and (item.lag <= 1 or not item.significant_cross_ami)
-            for item in evidence
-        ),
-        adjacent_signal=any(item.significant_cross_ami and item.lag <= 1 for item in evidence),
+        adjacent_signal=any(item.significant and item.lag <= 1 for item in evidence),
         unmeasured_lag=any(item.too_few_observations for item in evidence),
     )
 

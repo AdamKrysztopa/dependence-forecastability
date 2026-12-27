@@ -34,7 +34,6 @@ EXPECTED = Path("docs/fixtures/input_screen/expected/demand_panel_screen.json")
 BENCHMARK_VERDICTS = {
     "driver_direct": "use",
     "driver_mediated": "use",
-    "driver_nonlin_sq": "use",
     "driver_noise": "exclude",
 }
 ESTIMATES = {"cross_ami", "cross_pami", "retention", "evidence"}
@@ -201,27 +200,16 @@ def test_noisy_copy_of_the_target_is_rarely_cleared() -> None:
     assert verdicts.count("exclude") >= 6
 
 
-def test_new_information_at_lag_one_differs_from_a_copy() -> None:
+def test_lag_one_signal_counts_as_kept_with_a_caution() -> None:
     rng = np.random.default_rng(0)
     driver = rng.normal(size=300)
-    noise = rng.normal(size=300)
-    acting = np.concatenate([[0.0], driver[:-1]]) + 0.3 * noise
-    remembered = _ar1(rng, 300, 0.8)
-    copy = remembered + 0.3 * noise
-
-    def screen(target: np.ndarray, series: np.ndarray) -> tuple[object, ...]:
-        row = run_input_screen(
-            target, {"x": series}, horizon=1, availability={"x": DriverAvailability()}, max_lag=2
-        ).rows[0]
-        return row.verdict, row.reason, row.retention, row.cautions
-
-    assert screen(acting, driver) == ("use", "signal_beyond_target_history", None, ())
-    assert screen(remembered, copy) == (
-        "use",
-        "no_history_in_between",
-        None,
-        ("possible_copy_of_target",),
-    )
+    target = np.concatenate([[0.0], driver[:-1]]) + 0.3 * rng.normal(size=300)
+    row = run_input_screen(
+        target, {"x": driver}, horizon=1, availability={"x": DriverAvailability()}, max_lag=5
+    ).rows[0]
+    assert (row.peak_lag, row.retention) == (1, None)
+    assert (row.verdict, row.reason) == ("use", "no_history_in_between")
+    assert row.cautions == ("possible_copy_of_target",)
 
 
 def test_short_sample_does_not_call_a_genuine_driver_redundant() -> None:

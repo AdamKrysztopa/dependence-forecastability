@@ -37,7 +37,6 @@ _REASONS: dict[ScreenReason, str] = {
         "Significant, but there are too few observations to remove the target's history"
     ),
     "holds_beyond_target_history": "Adds to the target's own history",
-    "signal_beyond_target_history": "Explains part of what the target's own history does not",
     "no_history_in_between": "Significant at a lag with no target history in between",
     "weak_beyond_target_history": "Adds little to the target's own history",
     "redundant_with_target_history": "Repeats the target's own history",

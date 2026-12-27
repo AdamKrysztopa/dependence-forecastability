@@ -20,7 +20,6 @@ ScreenReason = Literal[
     "forecast_proxy_holds",
     "target_history_not_conditioned",
     "holds_beyond_target_history",
-    "signal_beyond_target_history",
     "no_history_in_between",
     "weak_beyond_target_history",
     "redundant_with_target_history",
@@ -49,19 +48,8 @@ class DriverLagEvidence(BaseModel):
             "target. A linear approximation to conditional mutual information."
         )
     )
-    innovation_ami: float | None = Field(
-        default=None,
-        description=(
-            "Cross-AMI, in nats, with the part of the target that its own values known at the "
-            "forecast origin do not explain linearly. None for a blocked lag, and when too few "
-            "observations remain."
-        ),
-    )
-    significant_cross_ami: bool | None = Field(
-        description="Decision on the cross-AMI; None for a blocked, untested lag."
-    )
-    significant_innovation: bool | None = Field(
-        description="Decision on the innovation cross-AMI; None for a blocked, untested lag."
+    significant: bool | None = Field(
+        description="Decision against the surrogate null; None for a blocked, untested lag."
     )
     retention: float | None = Field(
         default=None,
@@ -76,13 +64,6 @@ class DriverLagEvidence(BaseModel):
         description="Whether a significant lag has under 10 observations per removed lag.",
     )
 
-    @property
-    def significant(self) -> bool | None:
-        """Whether either test finds a signal; ``None`` for a blocked, untested lag."""
-        if self.significant_cross_ami is None:
-            return None
-        return self.significant_cross_ami or bool(self.significant_innovation)
-
 
 class DriverScreenRow(BaseModel):
     """Verdict on one candidate driver."""
@@ -94,11 +75,7 @@ class DriverScreenRow(BaseModel):
     horizon: int = Field(ge=1, description="Forecast horizon the lags were judged against.")
     legal_lags: tuple[int, ...] = Field(description="Tested lags known at the forecast origin.")
     blocked_lags: tuple[int, ...] = Field(description="Lags not yet known at the forecast origin.")
-    significant_lags: tuple[int, ...] = Field(
-        description=(
-            "Legal lags with a significant cross-AMI, before or after the target's known history."
-        )
-    )
+    significant_lags: tuple[int, ...] = Field(description="Legal lags above the surrogate null.")
     peak_lag: int | None = Field(description="Legal lag with the highest cross-AMI.")
     cross_ami: float | None = Field(description="Cross-AMI at the peak legal lag, in nats.")
     cross_pami: float | None = Field(
@@ -168,7 +145,7 @@ class InputScreenResult(BaseModel):
     significance: SignificanceProvenance = Field(
         description=(
             "How significance was decided. The error rate holds per driver, over its legal "
-            "lags and both tests; there is no correction across drivers."
+            "lags; there is no correction across drivers."
         )
     )
     retention_hold: float = Field(

@@ -103,17 +103,12 @@ A correlation ranking gets this panel wrong in three ways:
 
 | Verdict | When |
 | --- | --- |
-| `use` | At any significant lag that is known in time, the signal survives the target's own history: at least 30% of it is left, it shows in the part of the target that its history does not explain, or the lag is 1 and there is no history in between. A `known_future` driver needs only the significant signal |
+| `use` | At any significant lag that is known in time, the signal survives the target's own history: at least 30% of it is left, or the lag is 1 and there is no history in between. A `known_future` driver needs only the significant signal |
 | `use_with_caution` | The signal is there, but something limits it: production uses a forecast of the driver, the target is intermittent, or retention cannot be measured |
 | `borderline` | At its best significant lag, 10% to 30% of the signal is left. Test it in a back-test |
 | `exclude` | No lag is known in time, no signal is significant, or less than 10% is left at every significant lag |
 
 `row.reason` holds the reason as a code, and `row.cautions` lists limits on the reading. `row.evidence` holds cross-AMI and cross-pAMI for every lag.
-
-The screen runs two tests on the same surrogates and holds `alpha` over both:
-
-- **Cross-AMI** between the driver and the target.
-- **Innovation cross-AMI** between the driver and the target's innovations. These are what is left of the target after a linear regression on its own values known at the forecast origin. A driver with a small effect on a target with a strong memory shows up only here.
 
 **Retention** is cross-pAMI divided by cross-AMI: the share of the signal that remains after linearly removing, from the target, its values at lags 1 up to the driver's lag minus 1. The screen reports the highest retention over the significant lags. A lag other than the strongest one counts only if its cross-pAMI is above the surrogate noise. Know its limits:
 
@@ -123,7 +118,6 @@ The screen runs two tests on the same surrogates and holds `alpha` over both:
 - A value above 100% is not extra evidence.
 - It is noisy when the signal is weak. In a check with 40 noisy copies of an autoregressive target (600 points, horizon 4), one copy got `use` and five got `borderline`.
 - It cannot be measured at lag 1, where there is no history in between to remove. The signal then counts as kept, with the reason `no_history_in_between`.
-- It is not reported when the innovation test settles the verdict (`signal_beyond_target_history`). That verdict says nothing about the size of the forecast gain, and a driver that only follows the target's variance can also get it.
 - "History" means a linear effect of the past values removed. A nonlinear or longer memory stays in, and a driver that repeats it can look new.
 - It is not reported when there are fewer than 10 observations per removed lag. Such a fit also removes the driver's own signal, and a genuine driver would look redundant. The row then carries the caution `few_observations_per_lag`.
 
@@ -149,6 +143,7 @@ print(contract.past_covariates, contract.future_covariates, contract.rejected_co
 
 - **It is not a back-test.** It measures association and redundancy on the data you pass in. Whether a driver improves a forecast is a question for a rolling-origin back-test.
 - **It does not establish cause.**
+- **It can miss a weak effect.** When the target has a strong memory of its own, a small or nonlinear effect may not stand out from the surrogates.
 - **It looks at one driver at a time.** Two drivers that carry the same information can both get `use`.
 - **It does not correct for the number of drivers.** At the default `alpha=0.01`, about one unrelated driver in a hundred passes the significance test.
 - **It is only as right as the availability you declare.**
@@ -162,7 +157,7 @@ In a rolling-origin evaluation, pass the training window only. If the screen see
 | --- | --- | --- |
 | `max_lag` | 40 | The target needs at least `max_lag + 51` values, and about `11 * max_lag` to measure retention at every lag |
 | `n_surrogates` | 99 | More surrogates give a steadier threshold and take proportionally longer |
-| `alpha` | 0.01 | One-sided, over all legal lags of a driver and both tests |
+| `alpha` | 0.01 | One-sided, over all legal lags of a driver |
 | `significance_correction` | `"romano_wolf"` | `"none"` tests each lag alone; an unrelated driver then passes far more often |
 | `n_jobs` | 1 | `-1` uses all CPUs; the result does not depend on it |
 

@@ -28,8 +28,6 @@ RETENTIONS = (None, 0.0, 0.0999, 0.10, 0.2999, 0.30, 1.0, 1.7)
 def _held(history: HistoryCheck) -> ScreenReason | None:
     if (history.retention or 0.0) >= 0.30:
         return "holds_beyond_target_history"
-    if history.beyond_history:
-        return "signal_beyond_target_history"
     return "no_history_in_between" if history.adjacent_signal else None
 
 
@@ -65,14 +63,9 @@ def _expected(
 
 
 HISTORIES = [
-    HistoryCheck(
-        retention=retention,
-        beyond_history=beyond,
-        adjacent_signal=adjacent,
-        unmeasured_lag=unmeasured,
-    )
+    HistoryCheck(retention=retention, adjacent_signal=adjacent, unmeasured_lag=unmeasured)
     for retention in RETENTIONS
-    for beyond, adjacent, unmeasured in itertools.product((True, False), repeat=3)
+    for adjacent, unmeasured in itertools.product((True, False), repeat=2)
 ]
 
 
@@ -111,8 +104,7 @@ def _lag(lag: int, **changes: object) -> DriverLagEvidence:
         "legal": True,
         "cross_ami": 0.2,
         "cross_pami": 0.1,
-        "significant_cross_ami": True,
-        "significant_innovation": False,
+        "significant": True,
     }
     return DriverLagEvidence.model_validate(fields | changes)
 
@@ -122,13 +114,10 @@ def test_the_lag_that_keeps_most_signal_decides() -> None:
     assert (history.retention, history.retention_lag, history.decided_by) == (0.85, 2, "retention")
 
 
-def test_innovation_signal_counts_only_where_no_retention_contradicts_it() -> None:
-    contradicted = check_history([_lag(5, retention=0.15, significant_innovation=True)])
-    assert not contradicted.beyond_history
-    alone = _lag(5, significant_cross_ami=False, significant_innovation=True)
-    assert check_history([alone]).decided_by == "innovations"
-    assert check_history([_lag(1)]).decided_by == "adjacent_lag"
-    assert check_history([_lag(1, significant_innovation=True)]).decided_by == "innovations"
+def test_an_adjacent_lag_decides_only_when_no_retention_holds() -> None:
+    assert check_history([_lag(1), _lag(4, retention=0.01)]).decided_by == "adjacent_lag"
+    assert check_history([_lag(1), _lag(2, retention=0.85)]).decided_by == "retention"
+    assert check_history([_lag(1, significant=False)]).decided_by == "nothing"
 
 
 def _row(**changes: object) -> DriverScreenRow:
