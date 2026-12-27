@@ -12,7 +12,6 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-from sklearn.feature_selection import mutual_info_regression
 
 
 class Ksg1SklearnKernel:
@@ -38,6 +37,7 @@ class Ksg1SklearnKernel:
         -------
         np.ndarray: Shape (H,), float64. Single-k, no median aggregation.
         """
+        from sklearn.feature_selection import mutual_info_regression
         from sklearn.preprocessing import StandardScaler
 
         arr = StandardScaler().fit_transform(series.reshape(-1, 1)).ravel()
@@ -75,6 +75,8 @@ class PurePythonBatchedKnnMiKernel:
         n_neighbors: int,
         random_state: int,
     ) -> np.ndarray:
+        from sklearn.feature_selection import mutual_info_regression
+
         if not pairs:
             return np.empty(0, dtype=np.float64)
         results = []

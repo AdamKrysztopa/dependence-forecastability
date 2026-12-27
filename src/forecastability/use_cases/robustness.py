@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import numpy as np
-from scipy.stats import spearmanr
 
 from forecastability.domain.value_objects.config import RobustnessStudyConfig
 from forecastability.domain.value_objects.types import (
@@ -194,6 +193,8 @@ def _attach_linear_baseline_deltas(
 
 def _pairwise_rank_correlation(arrays: list[np.ndarray]) -> float:
     """Mean pairwise Spearman correlation across arrays."""
+    from scipy.stats import spearmanr
+
     if len(arrays) < 2:
         return 1.0
     correlations: list[float] = []

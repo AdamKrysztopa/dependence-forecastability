@@ -21,7 +21,6 @@ import numpy as np
 from joblib import Parallel, delayed
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from scipy.special import digamma
-from sklearn.neighbors import NearestNeighbors
 
 from forecastability.utils.types import (
     AmiGeometryCurvePoint,
@@ -157,6 +156,8 @@ def _ksg2_median_profile_value(
     config: AmiInformationGeometryConfig,
 ) -> float:
     """Estimate one horizon's raw AMI via KSG-II and median aggregation over k_list."""
+    from sklearn.neighbors import NearestNeighbors
+
     xy = np.column_stack((x, y))
     k_max = max(config.k_list)
     neighbors = NearestNeighbors(n_neighbors=k_max + 1, metric="chebyshev")

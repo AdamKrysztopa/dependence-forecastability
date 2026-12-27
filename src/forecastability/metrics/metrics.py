@@ -7,7 +7,6 @@ import warnings
 from typing import Any, Literal
 
 import numpy as np
-from sklearn.feature_selection import mutual_info_regression
 
 from forecastability.kernels.ksg2_curve_kernel import KSG2CurveKernel
 from forecastability.metrics._lag_design import (
@@ -147,6 +146,8 @@ def compute_ami(
 
             x = arr[:-horizon].reshape(-1, 1)
             y = arr[horizon:]
+            from sklearn.feature_selection import mutual_info_regression
+
             value = mutual_info_regression(
                 x,
                 y,
@@ -267,6 +268,8 @@ def compute_pami_linear_residual(
             else:
                 res_past, res_future = residualize_with_qr(z, (past, future))
 
+            from sklearn.feature_selection import mutual_info_regression
+
             value = mutual_info_regression(
                 res_past.reshape(-1, 1),
                 res_future,
@@ -342,6 +345,8 @@ def compute_ami_at_horizon(
         arr = _scale_series(arr)
         x = arr[:-h].reshape(-1, 1)
         y = arr[h:]
+        from sklearn.feature_selection import mutual_info_regression
+
         value = mutual_info_regression(
             x,
             y,
@@ -411,6 +416,8 @@ def compute_pami_at_horizon(
         values = kernel._estimate_horizon(res_past, res_future, k_list=k_list, k_max=k_max)
         return max(float(np.nanmedian(values)), 0.0)
     else:
+        from sklearn.feature_selection import mutual_info_regression
+
         value = mutual_info_regression(
             res_past.reshape(-1, 1),
             res_future,

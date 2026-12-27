@@ -26,8 +26,6 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
-from scipy.stats import pearsonr, spearmanr
-from sklearn.feature_selection import mutual_info_regression
 
 from forecastability.services.diagnostics.gcmi import compute_gcmi
 from forecastability.services.lag_aware_mod_mrmr import (
@@ -118,6 +116,8 @@ class _PearsonAbsScorer:
         *,
         random_state: int = 42,
     ) -> _RawScore:
+        from scipy.stats import pearsonr
+
         n = int(np.sum(np.isfinite(x) & np.isfinite(y)))
         warn: list[str] = []
         if n < _MIN_PAIRS:
@@ -148,6 +148,8 @@ class _SpearmanAbsScorer:
         *,
         random_state: int = 42,
     ) -> _RawScore:
+        from scipy.stats import spearmanr
+
         mask = np.isfinite(x) & np.isfinite(y)
         n = int(mask.sum())
         warn: list[str] = []
@@ -184,6 +186,8 @@ class _MutualInfoSklearnScorer:
         *,
         random_state: int = 42,
     ) -> _RawScore:
+        from sklearn.feature_selection import mutual_info_regression
+
         mask = np.isfinite(x) & np.isfinite(y)
         n = int(mask.sum())
         warn: list[str] = []
@@ -234,6 +238,8 @@ class _CattKnnMiScorer:
         *,
         random_state: int = 42,
     ) -> _RawScore:
+        from sklearn.feature_selection import mutual_info_regression
+
         mask = np.isfinite(x) & np.isfinite(y)
         n = int(mask.sum())
         warn: list[str] = []

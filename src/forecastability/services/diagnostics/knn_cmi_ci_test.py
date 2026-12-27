@@ -20,7 +20,6 @@ import importlib
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-from sklearn.feature_selection import mutual_info_regression
 
 if TYPE_CHECKING:
     pass
@@ -141,6 +140,8 @@ def build_knn_cmi_test(
         ValueError: If ``shuffle_scheme`` is unsupported, ``n_permutations`` is
             below the significance floor of 99, or ``n_neighbors`` is < 1.
     """
+    from sklearn.feature_selection import mutual_info_regression
+
     _validate_shuffle_scheme(shuffle_scheme)
     if n_permutations < _PERMUTATION_FLOOR:
         raise ValueError(

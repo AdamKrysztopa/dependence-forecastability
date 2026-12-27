@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from sklearn.linear_model import LinearRegression
 
 from forecastability.metrics import _scale_series
 from forecastability.metrics.scorers import DependenceScorer
@@ -92,6 +91,8 @@ def _residualize_against_selected(
     z: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Residualize candidate and target on selected-lag conditioning matrix."""
+    from sklearn.linear_model import LinearRegression
+
     if z is None or z.shape[1] == 0:
         return x, y
     model_x = LinearRegression().fit(z, x)

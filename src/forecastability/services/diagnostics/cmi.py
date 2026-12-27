@@ -6,10 +6,6 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 import numpy as np
-from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
-from sklearn.feature_selection import mutual_info_regression
-from sklearn.linear_model import LinearRegression
-from sklearn.preprocessing import StandardScaler
 
 from forecastability.metrics._lag_design import build_intermediate_design
 from forecastability.utils.validation import validate_time_series
@@ -31,6 +27,8 @@ class LinearResidualBackend:
     """Linear regression residualization backend."""
 
     def residualize(self, z: np.ndarray, target: np.ndarray, *, random_state: int) -> np.ndarray:
+        from sklearn.linear_model import LinearRegression
+
         del random_state
         model = LinearRegression()
         model.fit(z, target)
@@ -45,6 +43,8 @@ class RandomForestResidualBackend:
     max_depth: int | None = 8
 
     def residualize(self, z: np.ndarray, target: np.ndarray, *, random_state: int) -> np.ndarray:
+        from sklearn.ensemble import RandomForestRegressor
+
         model = RandomForestRegressor(
             n_estimators=self.n_estimators,
             max_depth=self.max_depth,
@@ -62,6 +62,8 @@ class ExtraTreesResidualBackend:
     max_depth: int | None = 10
 
     def residualize(self, z: np.ndarray, target: np.ndarray, *, random_state: int) -> np.ndarray:
+        from sklearn.ensemble import ExtraTreesRegressor
+
         model = ExtraTreesRegressor(
             n_estimators=self.n_estimators,
             max_depth=self.max_depth,
@@ -73,6 +75,8 @@ class ExtraTreesResidualBackend:
 
 def _scale_series(ts: np.ndarray) -> np.ndarray:
     """Standardize a univariate time series."""
+    from sklearn.preprocessing import StandardScaler
+
     return StandardScaler().fit_transform(ts.reshape(-1, 1)).ravel()
 
 
@@ -256,6 +260,8 @@ def compute_conditional_mi_with_backend(
         ValueError: If shapes are invalid, vectors are misaligned, or
             the conditioning regression is underdetermined.
     """
+    from sklearn.feature_selection import mutual_info_regression
+
     if n_neighbors < 1:
         raise ValueError(f"n_neighbors must be >= 1; got {n_neighbors}")
 
