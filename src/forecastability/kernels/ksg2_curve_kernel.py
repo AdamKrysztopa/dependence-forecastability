@@ -31,7 +31,7 @@ def _ksg2_single_k_vectorized(
     x_sorted: np.ndarray,
     y_sorted: np.ndarray,
 ) -> float:
-    """KSG-II MI estimate for one k value. Matches the reference _ksg2_single_k."""
+    """Single-k reference implementation, kept for golden tests and fixture rebuilds."""
     eps_x = np.max(np.abs(x[neighbor_indices] - x[:, None]), axis=1)
     eps_y = np.max(np.abs(y[neighbor_indices] - y[:, None]), axis=1)
     # nx counts points j != i with |x_j - x_i| <= eps_x[i] (closed ball, self excluded via -1).
@@ -52,6 +52,35 @@ def _ksg2_single_k_vectorized(
     ny = np.maximum(ny, 1)
     marginal_digamma = np.mean(digamma(nx) + digamma(ny))
     return float(digamma(k) - 1.0 / k + digamma(len(x)) - marginal_digamma)
+
+
+def _marginal_counts(
+    values: np.ndarray,
+    radii: np.ndarray,
+    *,
+    order: np.ndarray,
+) -> np.ndarray:
+    """Closed-ball marginal neighbour counts, one column per radius column.
+
+    ``n_x`` counts points ``j != i`` with ``|x_j - x_i| <= eps_x[i]``. The k-th
+    neighbour lands exactly on the boundary, so ``n_x = n_x_strict + 1`` with
+    ``n_x_strict`` the strict count of Kraskov 2004 Eq. 8; ``digamma(n_x)`` is
+    therefore ``digamma(n_x_strict + 1)`` and needs no further offset.
+
+    Queries run in sorted order because ``np.searchsorted`` reuses its bracket
+    between neighbouring keys. Row order of the result is ``order``, not input order.
+    """
+    ordered = values[order]
+    ordered_radii = radii[order]
+    counts = np.empty(radii.shape, dtype=np.intp)
+    for column in range(radii.shape[1]):
+        eps = ordered_radii[:, column]
+        counts[:, column] = (
+            np.searchsorted(ordered, ordered + eps, side="right")
+            - np.searchsorted(ordered, ordered - eps, side="left")
+            - 1
+        )
+    return np.maximum(counts, 1)
 
 
 class KSG2CurveKernel:
@@ -142,10 +171,17 @@ class KSG2CurveKernel:
         k_list: tuple[int, ...],
         k_max: int,
     ) -> np.ndarray:
+        n = len(x)
         xy = np.column_stack((x, y))
         tree = cKDTree(xy, leafsize=16)
-        _, indices = tree.query(xy, k=k_max + 1, workers=1, p=np.inf)
-        if not np.all(indices[:, 0] == np.arange(len(xy))):
+        order_x = np.argsort(x)
+        order_y = np.argsort(y)
+        # Spatially ordered queries are cheaper on the cache; each query is
+        # independent, so the neighbour lists are the same in any order.
+        _, ordered_indices = tree.query(xy[order_x], k=k_max + 1, workers=1, p=np.inf)
+        indices = np.empty_like(ordered_indices)
+        indices[order_x] = ordered_indices
+        if not np.all(indices[:, 0] == np.arange(n)):
             warnings.warn(
                 "cKDTree slot 0 is not the query point for all rows — "
                 "self-exclusion invariant may be violated (duplicate rows in joint space). "
@@ -154,16 +190,22 @@ class KSG2CurveKernel:
                 stacklevel=2,
             )
 
-        x_sorted = np.sort(x)
-        y_sorted = np.sort(y)
+        neighbours = indices[:, 1:]
+        k_columns = [k - 1 for k in k_list]
+        radii_x = np.maximum.accumulate(np.abs(x[neighbours] - x[:, None]), axis=1)[:, k_columns]
+        radii_y = np.maximum.accumulate(np.abs(y[neighbours] - y[:, None]), axis=1)[:, k_columns]
 
-        values = []
-        for k in k_list:
-            nn_idx = indices[:, 1 : k + 1]
-            mi = _ksg2_single_k_vectorized(
-                x, y, k=k, neighbor_indices=nn_idx, x_sorted=x_sorted, y_sorted=y_sorted
-            )
-            values.append(mi)
+        digamma_table = digamma(np.arange(n + 1, dtype=float))
+        psi_x = np.empty(radii_x.shape, dtype=float)
+        psi_y = np.empty(radii_y.shape, dtype=float)
+        # Back to input order before averaging: pairwise summation is order-dependent.
+        psi_x[order_x] = digamma_table[_marginal_counts(x, radii_x, order=order_x)]
+        psi_y[order_y] = digamma_table[_marginal_counts(y, radii_y, order=order_y)]
+
+        values = [
+            digamma(k) - 1.0 / k + digamma(n) - np.mean(psi_x[:, column] + psi_y[:, column])
+            for column, k in enumerate(k_list)
+        ]
         return np.array(values, dtype=float)
 
     def estimate_surrogate_band(
