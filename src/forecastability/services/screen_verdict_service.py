@@ -24,7 +24,7 @@ def decide_verdict(
         has_legal_lag: Whether any tested lag is known at the forecast origin.
         significant: Whether any legal lag stands above the surrogate null.
         retention: Share of the signal left after the target's own history, or
-            ``None`` when no history could be removed. Values above 1 count as 1.
+            ``None`` when it could not be measured. Values above 1 count as 1.
         intermittent_target: Whether the target is intermittent or lumpy. The
             estimators are then unreliable, so no driver is cleared outright.
 

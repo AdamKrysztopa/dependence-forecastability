@@ -163,6 +163,18 @@ def test_lag_one_signal_is_not_called_new_information() -> None:
     assert (row.verdict, row.reason) == ("use_with_caution", "target_history_not_conditioned")
 
 
+def test_short_sample_does_not_call_a_genuine_driver_redundant() -> None:
+    rng = np.random.default_rng(0)
+    driver = rng.normal(size=91)
+    target = 0.2 * rng.normal(size=91)
+    target[35:] += driver[:-35]
+    row = run_input_screen(
+        target, {"x": driver}, horizon=1, availability={"x": DriverAvailability()}, max_lag=40
+    ).rows[0]
+    assert (row.peak_lag, row.retention) == (35, None)
+    assert (row.verdict, row.cautions) == ("use_with_caution", ("few_observations_per_lag",))
+
+
 def test_driver_published_too_late_has_no_legal_lag() -> None:
     rng = np.random.default_rng(0)
     row = run_input_screen(

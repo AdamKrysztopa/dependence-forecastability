@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -117,3 +119,23 @@ def test_white_noise_error_rates() -> None:
     assert 0.015 <= per_lag <= 0.045
     assert family_wise <= 0.05 + 3.0 * np.sqrt(0.05 * 0.95 / n_series)
     assert family_wise >= 0.01
+
+
+def test_false_discovery_rules_warn_when_surrogates_cannot_resolve_one_lag() -> None:
+    rng = np.random.default_rng(0)
+    matrix = rng.normal(size=(99, 24))
+    observed = np.zeros(24)
+    observed[11] = 50.0
+
+    def flagged(correction: SignificanceCorrection, surrogates: np.ndarray) -> list[int]:
+        _, upper = bands_from_surrogates(
+            surrogates, alpha=0.05, correction=correction, observed=lambda: observed
+        )
+        return np.flatnonzero(observed > upper).tolist()
+
+    with pytest.warns(UserWarning, match="at least 479 surrogates"):
+        assert flagged("bh", matrix) == []
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert flagged("bh", rng.normal(size=(479, 24))) == [11]
+        assert flagged("romano_wolf", matrix) == [11]

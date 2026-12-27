@@ -29,6 +29,7 @@ ScreenCaution = Literal[
     "retention_above_one",
     "conditioning_spans_forecast_gap",
     "retained_at_another_lag",
+    "few_observations_per_lag",
 ]
 
 
@@ -72,8 +73,9 @@ class DriverScreenRow(BaseModel):
             "Share of cross-AMI remaining after linearly removing from the target its values at "
             "lags 1..k-1. The driver is not adjusted, the target value at the driver's own "
             "timestamp is not removed, and for horizons above 1 some removed values are unknown "
-            "at the forecast origin. A heuristic, not incremental forecast skill. None when "
-            "nothing could be removed (peak lag 0 or 1)."
+            "at the forecast origin. A heuristic, not incremental forecast skill. None when the "
+            "peak lag is 0 or 1, where nothing can be removed, and when there are fewer than 10 "
+            "observations per removed lag."
         )
     )
     verdict: ScreenVerdict = Field(description="Decision for this driver.")

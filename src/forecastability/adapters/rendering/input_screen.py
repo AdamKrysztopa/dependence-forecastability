@@ -34,7 +34,7 @@ _REASONS: dict[ScreenReason, str] = {
         "Adds to the target's history, but production uses a forecast of the driver"
     ),
     "target_history_not_conditioned": (
-        "Significant at lag 1, where the target's history cannot be removed"
+        "Significant, but the target's history could not be removed at the peak"
     ),
     "holds_beyond_target_history": "Adds to the target's own history",
     "weak_beyond_target_history": "Adds little to the target's own history",
@@ -43,13 +43,14 @@ _REASONS: dict[ScreenReason, str] = {
 }
 
 _CAUTIONS: dict[ScreenCaution, str] = {
-    "retention_above_one": "retention above 100% is not extra evidence",
+    "retention_above_one": "Retention above 100% is not extra evidence",
     "conditioning_spans_forecast_gap": (
-        "part of the removed history is not known when the forecast is made"
+        "Part of the removed history is not known when the forecast is made"
     ),
     "retained_at_another_lag": (
-        "another significant lag keeps its signal; check the per-lag evidence"
+        "Another significant lag keeps its signal; check the per-lag evidence"
     ),
+    "few_observations_per_lag": "Too few observations to remove the history up to the peak lag",
 }
 
 _ROLES: dict[DriverRole, str] = {
@@ -96,10 +97,14 @@ def render_input_screen_markdown(result: InputScreenResult) -> str:
             f"The target is {result.demand_pattern.pattern} demand: "
             f"{result.demand_pattern.zero_share:.0%} of its periods are zero.",
         ]
+    affected = {
+        caution: [row.driver for row in result.rows if caution in row.cautions]
+        for caution in _CAUTIONS
+    }
     cautions = [
-        f"- {row.driver}: {_CAUTIONS['retained_at_another_lag']}."
-        for row in result.rows
-        if "retained_at_another_lag" in row.cautions
+        f"- {_CAUTIONS[caution]}: {', '.join(names)}."
+        for caution, names in affected.items()
+        if names
     ]
     if cautions:
         lines += ["", *cautions]
@@ -138,6 +143,7 @@ def build_input_screen_figure(result: InputScreenResult) -> Figure:
     Lags that are not known at the forecast origin are shaded.
     """
     from matplotlib.figure import Figure
+    from matplotlib.ticker import MaxNLocator
 
     n_columns = min(3, len(result.rows))
     n_rows = -(-len(result.rows) // n_columns)
@@ -176,6 +182,10 @@ def build_input_screen_figure(result: InputScreenResult) -> Figure:
         axis.tick_params(labelsize=8)
     for axis in axes[len(result.rows) :]:
         axis.set_visible(False)
+    axes[0].xaxis.set_major_locator(MaxNLocator(integer=True))
+    # A panel above a hidden one is the lowest of its column.
+    for axis in axes[max(len(result.rows) - n_columns, 0) : len(result.rows)]:
+        axis.tick_params(labelbottom=True)
 
     figure.supxlabel("Lag", fontsize=9)
     figure.supylabel("Information (nats)", fontsize=9)

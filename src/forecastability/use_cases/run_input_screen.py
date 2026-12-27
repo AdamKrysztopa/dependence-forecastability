@@ -31,6 +31,9 @@ from forecastability.use_cases.run_covariant_analysis import run_covariant_analy
 
 # cross-pAMI returns 0 below 50 aligned pairs, which would read as "redundant".
 _MIN_PAIRS = 50
+# Below 10 pairs per removed lag the regression also fits the driver's own signal:
+# at 3 pairs a driver with nothing in common with the target's history kept 20-60%.
+_PAIRS_PER_REMOVED_LAG = 10
 
 
 def run_input_screen(
@@ -54,7 +57,9 @@ def run_input_screen(
     availability, association, and redundancy. It does not establish cause, and it
     is not a back-test.
 
-    In a rolling-origin evaluation, pass the training window only.
+    The test assumes stationary series: remove trends first, or two unrelated
+    trending series look related. In a rolling-origin evaluation, pass the training
+    window only.
 
     Args:
         target: One-dimensional target series.
@@ -62,7 +67,8 @@ def run_input_screen(
             period its values describe, not by when they were published.
         horizon: Forecast horizon in periods.
         availability: When each driver becomes known. Every driver needs an entry.
-        max_lag: Largest lag to test. The target needs ``max_lag + 51`` values.
+        max_lag: Largest lag to test. The target needs ``max_lag + 51`` values, and
+            about ``11 * max_lag`` for retention to be measurable at every lag.
         n_surrogates: Phase-randomised targets per driver; at least 99.
         alpha: Error rate of the significance decision, one-sided. It must be at
             least ``1 / (n_surrogates + 1)``.
@@ -185,7 +191,8 @@ def _screen_driver(
     legal = [item for item in evidence if item.legal]
     significant_lags = tuple(item.lag for item in legal if item.significant)
     peak = max(legal, key=lambda item: (item.cross_ami, -item.lag), default=None)
-    retention = _retention(peak)
+    n_observations = int(target.size)
+    retention = _retention(peak, n_observations)
 
     verdict, reason = decide_verdict(
         role=availability.role,
@@ -202,9 +209,13 @@ def _screen_driver(
     # One lag past the true effect, the target's history already carries the driver,
     # so a peak displaced by noise can make a genuine driver look redundant.
     if reason in {"weak_beyond_target_history", "redundant_with_target_history"} and any(
-        (_retention(item) or 0.0) >= RETENTION_HOLD for item in legal if item.significant
+        (_retention(item, n_observations) or 0.0) >= RETENTION_HOLD
+        for item in legal
+        if item.significant
     ):
         cautions.append("retained_at_another_lag")
+    if reason == "target_history_not_conditioned" and peak is not None and peak.lag > 1:
+        cautions.append("few_observations_per_lag")
 
     return DriverScreenRow(
         driver=name,
@@ -236,10 +247,12 @@ def _lag_evidence(row: CovariantSummaryRow, *, legal: bool) -> DriverLagEvidence
     )
 
 
-def _retention(peak: DriverLagEvidence | None) -> float | None:
+def _retention(peak: DriverLagEvidence | None, n_observations: int) -> float | None:
     # At lags 0 and 1 there is no intermediate target value to remove, so
     # cross-pAMI equals cross-AMI and a ratio of 1 would carry no information.
     if peak is None or peak.lag <= 1 or peak.cross_ami <= 0.0:
+        return None
+    if n_observations - peak.lag < _PAIRS_PER_REMOVED_LAG * (peak.lag - 1):
         return None
     return peak.cross_pami / peak.cross_ami
 

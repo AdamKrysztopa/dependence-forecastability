@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import os
+import warnings
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -190,6 +192,25 @@ def _validate_significance_bands_args(
         raise ValueError("n_jobs must be -1 or >= 1")
 
 
+def _warn_if_unresolvable(
+    correction: SignificanceCorrection, *, alpha: float, matrix_shape: tuple[int, ...]
+) -> None:
+    """Warn when a false-discovery rule could not flag even one overwhelming lag."""
+    if correction not in {"bh", "by"}:
+        return
+    n_surrogates, n_lags = matrix_shape
+    divisor = n_lags * (sum(1.0 / i for i in range(1, n_lags + 1)) if correction == "by" else 1.0)
+    needed = math.ceil(divisor / alpha) - 1
+    if n_surrogates < needed:
+        warnings.warn(
+            f"correction={correction!r} over {n_lags} lags needs at least {needed} surrogates to "
+            f"flag a single lag at alpha={alpha:g}; got {n_surrogates}, so real signals may be "
+            "missed. Raise n_surrogates or use 'romano_wolf'.",
+            UserWarning,
+            stacklevel=3,
+        )
+
+
 def bands_from_surrogates(
     surrogate_matrix: np.ndarray,
     *,
@@ -215,6 +236,7 @@ def bands_from_surrogates(
     upper_tail = alpha if one_sided else alpha / 2.0
     upper = np.percentile(surrogate_matrix, 100.0 * (1.0 - upper_tail), axis=0)
     if correction != "none":
+        _warn_if_unresolvable(correction, alpha=alpha, matrix_shape=surrogate_matrix.shape)
         from forecastability.services.significance_correction_service import (
             SignificanceCorrectionService,
         )

@@ -87,7 +87,7 @@ class TriageRequest(BaseModel):
         description=(
             "Correction across lags. 'none' keeps the per-lag bands; 'romano_wolf' controls "
             "the family-wise error rate; 'bh' and 'by' control the false discovery rate. "
-            "Use n_surrogates >= 999 with a correction."
+            "Use n_surrogates >= 999 with a correction; 'by' needs more, about 3400 for 40 lags."
         ),
     )
 
