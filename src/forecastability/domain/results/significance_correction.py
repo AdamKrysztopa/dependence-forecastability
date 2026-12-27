@@ -22,14 +22,22 @@ class SignificanceProvenance(BaseModel):
     error_rate: Literal["per_lag", "family_wise", "false_discovery"] = Field(
         description="Error rate the decision controls."
     )
-    alpha: float = Field(gt=0.0, lt=1.0, description="Two-sided level of the surrogate band.")
+    alpha: float = Field(
+        gt=0.0,
+        lt=1.0,
+        description=(
+            "Nominal level: of the two-sided band for per-lag decisions, one-sided for the "
+            "corrected error rates."
+        ),
+    )
     upper_tail_rate: float = Field(
         gt=0.0,
         lt=1.0,
         description=(
-            "Nominal rate at which a dependence-free lag (per_lag) or run (family_wise, "
-            "false_discovery) is flagged. Per lag this is alpha / 2, because only the "
-            "upper edge of a two-sided band decides significance."
+            "Nominal rate of false flags: per lag, or per run for a corrected decision. A "
+            "two-sided per-lag band flags at alpha / 2, because only its upper edge decides. "
+            "Percentiles of about 99 surrogates are coarse, so the realised per-lag rate is "
+            "somewhat higher; a corrected rate is an upper bound."
         ),
     )
     n_surrogates: int = Field(ge=99, description="Surrogates behind each band.")
@@ -38,7 +46,10 @@ class SignificanceProvenance(BaseModel):
     )
     null_model: Literal["phase_randomised"] = Field(
         default="phase_randomised",
-        description="Surrogate null: keeps the power spectrum, removes nonlinear structure.",
+        description=(
+            "Surrogate null: keeps the power spectrum, removes nonlinear structure. "
+            "Approximate for non-Gaussian, tied, or zero-inflated series."
+        ),
     )
     estimator: SurrogateEstimator = Field(
         description="Estimator of the raw curve, shared by the observed series and all surrogates."
@@ -52,6 +63,7 @@ class SignificanceProvenance(BaseModel):
         alpha: float,
         n_surrogates: int,
         estimator: SurrogateEstimator,
+        one_sided: bool = False,
     ) -> SignificanceProvenance:
         """Build provenance, deriving the controlled error rate from the correction."""
         error_rates: dict[
@@ -66,7 +78,7 @@ class SignificanceProvenance(BaseModel):
             correction=correction,
             error_rate=error_rates[correction],
             alpha=alpha,
-            upper_tail_rate=alpha / 2.0 if correction == "none" else alpha,
+            upper_tail_rate=alpha / 2.0 if correction == "none" and not one_sided else alpha,
             n_surrogates=n_surrogates,
             min_attainable_p=1.0 / (n_surrogates + 1),
             estimator=estimator,
