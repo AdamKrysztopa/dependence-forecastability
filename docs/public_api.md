@@ -77,6 +77,11 @@ Key returned objects:
 - `result.significance`: how significance was decided
 - `result.to_markdown()`: the verdict table
 
+- `result.tie_break` (v0.7.0+): `TieBreakProvenance`, how repeated target values were separated; `None` if no value repeats
+- `result.trend_removal` (v0.7.0+): `TrendRemovalProvenance`, how slow trends were removed; `None` if they were not
+
+The keyword `trend_removal` (v0.7.0+) takes `"none"`, the default, or `"trailing_mean"`. The keyword and the two result fields are stable. Read the two provenance objects from the result; their classes are not exported at the top level.
+
 The same `DriverAvailability` mapping is accepted by `run_lagged_exogenous_triage(horizon=..., availability=...)`, `LagAwareModMRMRConfig(availability=...)`, and `build_forecast_prep_contract(availability=...)`.
 
 The screen measures association and redundancy. It is not a back-test and does not establish cause. See [how-to/screen_candidate_drivers.md](how-to/screen_candidate_drivers.md) and [reference/estimator_notes.md](reference/estimator_notes.md).
@@ -582,6 +587,11 @@ The following are explicitly out of scope for the stability contract:
 - **`services/`** — internal pipeline orchestration; may be refactored at any time.
 - **`ports/`** — port protocols and implementations; internal hexagonal boundary.
 - **`use_cases/requests.py`** — internal agent seam request types; explicitly not exported.
+- **`use_cases/run_table_screen.py`** — internal; checks and screens a table for the browser page.
+  In Python, use `run_input_screen`.
+- **`adapters/browser_bridge.py`** — internal; the JSON bridge between the browser page and the
+  package. Its functions and payloads may change in any release. The
+  [browser page](how-to/screen_in_your_browser.md) itself is beta.
 
 > [!NOTE]
 > CLI, API, notebooks, MCP, and agents are optional access or narration layers around the same

@@ -37,6 +37,7 @@ Use these pages when you need a task-oriented route to a result.
 | Document | Why |
 | --- | --- |
 | [how-to/golden_path.md](how-to/golden_path.md) | Shortest route from install to a trustworthy first result |
+| [how-to/screen_in_your_browser.md](how-to/screen_in_your_browser.md) | Screen inputs on a web page, from a table pasted from Excel or a CSV file, without Python |
 | [how-to/screen_candidate_drivers.md](how-to/screen_candidate_drivers.md) | Decide which drivers a model should see, on a worked example with a known answer |
 | [how-to/extended_forecastability_fingerprint.md](how-to/extended_forecastability_fingerprint.md) | How to run the extended analysis surface and inspect its public fields, routing metadata, and theory links |
 | [how-to/use_cases_industrial.md](how-to/use_cases_industrial.md) | Practical industrial usage patterns and deployment-shaped scenarios |

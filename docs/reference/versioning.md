@@ -51,6 +51,7 @@ Different files answer different questions.
 | CLI command `forecastability` | `beta` | `triage`, `triage-batch`, and `list-scorers` are usable, but flags and rendering details may evolve |
 | HTTP API at `forecastability.adapters.api:app` | `beta` | Endpoint set is established, but transport-level payload details may still evolve |
 | Dashboard command `forecastability-dashboard` | `beta` | Lightweight browser surface over deterministic adapters |
+| Browser page ([how-to](../how-to/screen_in_your_browser.md)) | `beta` | Runs `run_input_screen` in the visitor's browser. Wording, layout, and the downloaded JSON and checklist may change. The code behind it, `use_cases/run_table_screen.py` and `adapters/browser_bridge.py`, is internal |
 | MCP server | `experimental` | Tool names and request/response shapes may change |
 | Agent and narration adapters | `experimental` | Optional narration surfaces over deterministic outputs |
 | Largest Lyapunov exponent diagnostics | `experimental` | Project extension; excluded from automated triage decisions |

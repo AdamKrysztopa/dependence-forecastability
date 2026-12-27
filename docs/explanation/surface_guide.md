@@ -63,6 +63,7 @@ These surfaces are maintained and usable, but they remain transport layers over 
 | CLI | `forecastability` | Beta |
 | Dashboard | `forecastability-dashboard` | Beta |
 | HTTP API | `forecastability.adapters.api:app` | Beta |
+| Browser page | <https://adamkrysztopa.github.io/dependence-forecastability/> | Beta |
 
 Key points:
 
