@@ -106,6 +106,8 @@ exclude = [
   "outputs/",
   "data/raw/m4/",
   "data/raw/causal_rivers/",
+  "site/",
+  "tests/site/",
 ]
 
 [tool.ruff]
