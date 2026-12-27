@@ -498,13 +498,13 @@ Unchanged on purpose: the screen fixture, `test_every_code_has_wording`, and `te
 
 **New documents:** `docs/releases/v0.7.0.md`, `docs/migration/v0.6.x_to_v0.7.0.md`, `docs/how-to/screen_in_your_browser.md`, and one screenshot of the example verdicts. The migration guide covers changed numbers for tied targets, the two new JSON keys (`null` by default), and the shim removal moving to v0.8.0.
 
-**Release-deployment checklist:** steps 1–7 done 2026-12-28, except the wheel smoke test in step 5; steps 8–15 are owner-gated.
+**Release-deployment checklist:** steps 1–7 done 2026-12-28; steps 8–15 are owner-gated.
 
 1. **Done 2026-12-28.** Analyst's report complete; section 6 filled in; documents use only those numbers.
 2. **Done 2026-12-28.** Writer pass done on all user-facing wording (lead routes to writer).
 3. **Done 2026-12-28.** One commit bumps the version and moves this plan to `docs/plan/implemented/`, with its relative links and `docs/plan/README.md` updated. The contract scripts need both together. `repo_contract.yaml` reads `0.7.0`, next `0.8.0`; run `sync_repo_contract.py --write`.
 4. **Done 2026-12-28.** `check_repo_contract.py`, all `check_docs_contract.py` checks, `check_readme_surface.py`, and `check_markdown_links.py` pass.
-5. **Done 2026-12-28, except the wheel smoke test.** Fixture scripts run clean with no diff; `uv build`, `twine check`, and a wheel smoke test on 3.11 and 3.14; the sdist contains no `site/`. The wheel smoke test on 3.11 and 3.14 has no recorded result; confirm it before step 8.
+5. **Done 2026-12-28.** Fixture scripts run clean with no diff; `uv build`, `twine check`, and a wheel smoke test on 3.11 and 3.14; the sdist contains no `site/`. Smoke test: the wheel built from `a6314fa` (same code as `065a75f`, documentation changes only), installed into throwaway environments, passed on Python 3.11 (numpy 2.4.6, scipy 1.17.1, scikit-learn 1.9.1, pandas 3.1.2, pydantic 2.14.4) and 3.14 (numpy 2.5.5, scipy 1.18.1, scikit-learn 1.10.0, pandas 3.1.2, pydantic 2.14.4). Version 0.7.0 was imported from the environment; a small screen with and without trend removal gave the same verdicts on both; the bridge example returned `ok: true` and inspected as runnable.
 6. **Done 2026-12-28.** `tester` runs reviewer item 14 on the final revision; owner-run local reproduction gates pass.
 7. **Done 2026-12-28.** Diff scan: nothing from unpublished manuscripts. Independent review closed.
 8. **Owner sign-off**, including the jitter size (section 5). Every step below is **owner-gated** and waits for the owner's explicit go.
