@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import sys
 from typing import Any, Literal
 
 import numpy as np
@@ -15,6 +16,8 @@ from forecastability.domain.models.table_screen import TableColumn, TableScreenR
 from forecastability.domain.results.table_screen import TableScreenResult
 from forecastability.domain.value_objects.availability import DriverAvailability
 from forecastability.use_cases.run_table_screen import combine_table_screens, run_table_screen
+
+table_screen_module = sys.modules["forecastability.use_cases.run_table_screen"]
 
 N = 110
 
@@ -113,7 +116,7 @@ def test_blocking_target_finding_refuses_run(monkeypatch: pytest.MonkeyPatch) ->
     def fail(*_: object, **__: object) -> None:
         raise AssertionError("a refused table must not be screened")
 
-    monkeypatch.setattr("forecastability.use_cases.run_table_screen.run_input_screen", fail)
+    monkeypatch.setattr(table_screen_module, "run_input_screen", fail)
     columns = list(_request().columns)
     columns[1] = _column("sales", np.arange(N, dtype=float), missing=(0,))
     result = run_table_screen(_request(columns=tuple(columns)))
