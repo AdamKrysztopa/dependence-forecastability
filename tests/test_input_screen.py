@@ -456,6 +456,13 @@ def test_markdown_has_one_row_per_driver(result: InputScreenResult) -> None:
     assert not any(row.reason in text for row in result.rows)
 
 
+def test_readme_row_keeps_its_wording(result: InputScreenResult) -> None:
+    assert (
+        "| filters_invoiced | Past values | 7–21 | 7 | 0.102 | 0% at lag 7 | Exclude "
+        "| Repeats the target's own history |"
+    ) in result.to_markdown().splitlines()
+
+
 def test_figure_has_one_panel_per_driver(result: InputScreenResult) -> None:
     visible = [axis for axis in build_input_screen_figure(result).axes if axis.get_visible()]
     assert len(visible) == len(result.rows)

@@ -9,12 +9,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from forecastability import __version__
-from forecastability.adapters.rendering.input_screen import (
-    availability_text,
-    caution_text,
-    reason_text,
-    verdict_label,
-)
+from forecastability.adapters.rendering.input_screen import verdict_label
 from forecastability.domain.results.input_checks import (
     InputCheckCode,
     InputCheckFinding,
@@ -23,10 +18,12 @@ from forecastability.domain.results.input_checks import (
 )
 from forecastability.domain.results.input_screen import (
     InputScreenResult,
+    ScreenCaution,
     ScreenReason,
     ScreenVerdict,
 )
 from forecastability.domain.results.table_screen import TableScreenResult
+from forecastability.domain.value_objects.availability import DriverAvailability, DriverRole
 
 _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
     ("missing_values", "target"): (
@@ -98,6 +95,64 @@ _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
         'The highest verdict an input can get is "Use with caution".'
     ),
 }
+
+_REASON_TEXTS: dict[ScreenReason, str] = {
+    "no_legal_lag": "All values checked arrive after you make the forecast",
+    "no_significant_signal": "No clear signal in the input values you know in time",
+    "known_future_signal": "Known in advance, with a clear signal",
+    "holds_beyond_target_history": (
+        "At least 30% of the signal remains after allowing for sales in between"
+    ),
+    "no_history_in_between": ("Signal found one row back, so there’s no row in between to check"),
+    "weak_beyond_target_history": (
+        "10% to under 30% of the signal remains after allowing for sales in between"
+    ),
+    "redundant_with_target_history": (
+        "Less than 10% of the signal remains after allowing for sales in between"
+    ),
+    "forecast_proxy_holds": "Signal found, but you’ll only have a forecast",
+    "target_history_not_conditioned": (
+        "Signal found, but too few rows to allow for sales in between"
+    ),
+    "intermittent_target": (
+        "Signal found, but many rows with zero sales make the result less reliable"
+    ),
+}
+
+_CAUTION_TEXTS: dict[ScreenCaution, str] = {
+    "retention_above_one": (
+        "The share of the signal left is an estimate, so a result above 100% adds no evidence"
+    ),
+    "conditioning_spans_forecast_gap": (
+        "The check took out sales you won’t know when you make the forecast, which can hide "
+        "a useful signal and make the verdict too strict"
+    ),
+    "possible_copy_of_target": (
+        "With the signal one row back, the page can’t tell whether this input copies "
+        "the column you forecast"
+    ),
+    "few_observations_per_lag": (
+        "Where the signal appears, too few rows remain to allow for sales in between"
+    ),
+}
+
+# These verdicts need a retention of at least 30%, so "too strict" would be false beside them.
+_REASONS_THAT_PASSED_THE_CHECK: frozenset[ScreenReason] = frozenset(
+    {"holds_beyond_target_history", "forecast_proxy_holds", "intermittent_target"}
+)
+
+_FORECAST_GAP_TEXT_AFTER_PASSING = (
+    "The check can’t rule out that this input is a delayed or noisy copy of your sales"
+)
+
+_ROLE_TEXTS: dict[DriverRole, str] = {
+    "known_future": "Known in advance",
+    "past_only": "Only past values",
+    "delayed": "Published {delay} {rows} late",
+    "forecast_proxy": "Only as a forecast",
+}
+
+_DELAYED_PROXY_TEXT = "Only as a forecast (actual values published {delay} {rows} late)"
 
 _EXCLUDE_NOTE = (
     '"Exclude" means the screen found no usable signal, not that the input has no effect. '
@@ -305,20 +360,26 @@ def _row_views(result: TableScreenResult) -> tuple[TableScreenRowView, ...]:
             verdict=row.verdict,
             verdict_label=verdict_label(row.verdict),
             reason=row.reason,
-            reason_text=reason_text(row.reason),
-            availability_text=availability_text(row.availability),
-            caution_texts=tuple(caution_text(caution) for caution in row.cautions),
+            reason_text=_REASON_TEXTS[row.reason],
+            availability_text=_when_known(row.availability),
+            caution_texts=tuple(_caution_text(caution, row.reason) for caution in row.cautions),
             same_period=correlation.same_period,
         )
         for row, correlation in zip(rows, result.correlations, strict=True)
     )
 
 
+def _caution_text(caution: ScreenCaution, reason: ScreenReason) -> str:
+    if caution == "conditioning_spans_forecast_gap" and reason in _REASONS_THAT_PASSED_THE_CHECK:
+        return _FORECAST_GAP_TEXT_AFTER_PASSING
+    return _CAUTION_TEXTS[caution]
+
+
 def _withheld_views(result: TableScreenResult) -> tuple[WithheldDriverView, ...]:
     return tuple(
         WithheldDriverView(
             driver=name,
-            availability_text=availability_text(result.settings.availability[name]),
+            availability_text=_when_known(result.settings.availability[name]),
             messages=tuple(
                 check_message(finding).text
                 for finding in result.checks.findings
@@ -329,6 +390,14 @@ def _withheld_views(result: TableScreenResult) -> tuple[WithheldDriverView, ...]
         )
         for name in result.checks.withheld_drivers
     )
+
+
+def _when_known(availability: DriverAvailability) -> str:
+    delay = availability.publication_delay
+    text = _ROLE_TEXTS[availability.role]
+    if availability.role == "forecast_proxy" and delay:
+        text = _DELAYED_PROXY_TEXT
+    return text.format(delay=delay, rows="row" if delay == 1 else "rows")
 
 
 def _preparation_notes(result: TableScreenResult) -> tuple[str, ...]:

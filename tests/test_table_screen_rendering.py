@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import itertools
 import re
 from pathlib import Path
 
@@ -11,21 +12,91 @@ import pandas as pd
 import pytest
 
 from forecastability import InputScreenResult, __version__
-from forecastability.adapters.rendering.input_screen import _REASONS, _VERDICTS
+from forecastability.adapters.rendering.input_screen import _VERDICTS
 from forecastability.adapters.rendering.table_screen import (
+    _CAUTION_TEXTS,
     _CHECK_TEXTS,
+    _DELAYED_PROXY_TEXT,
+    _FORECAST_GAP_TEXT_AFTER_PASSING,
+    _REASON_TEXTS,
+    _ROLE_TEXTS,
+    TableScreenView,
     check_message,
     present_table_screen,
     render_python_call,
 )
 from forecastability.domain.models.table_screen import TableColumn, TableScreenRequest
 from forecastability.domain.results.input_checks import InputCheckCode, InputCheckFinding
+from forecastability.domain.results.input_screen import ScreenCaution, ScreenReason
 from forecastability.domain.results.table_screen import TableScreenResult
-from forecastability.domain.value_objects.availability import DriverAvailability
+from forecastability.domain.value_objects.availability import DriverAvailability, DriverRole
 from forecastability.use_cases.run_table_screen import run_table_screen
 
 N = 120
 JARGON = re.compile(r"surrogate|\bnats?\b|mutual information|p-value", re.IGNORECASE)
+PACKAGE_WORDS = re.compile(r"\b(target|driver|lag|production)s?\b", re.IGNORECASE)
+PAGE_TEXTS = (
+    *_REASON_TEXTS.values(),
+    *_CAUTION_TEXTS.values(),
+    _FORECAST_GAP_TEXT_AFTER_PASSING,
+    *_ROLE_TEXTS.values(),
+    _DELAYED_PROXY_TEXT,
+)
+REASON_WORDING: dict[ScreenReason, str] = {
+    "no_legal_lag": "All values checked arrive after you make the forecast",
+    "no_significant_signal": "No clear signal in the input values you know in time",
+    "known_future_signal": "Known in advance, with a clear signal",
+    "holds_beyond_target_history": (
+        "At least 30% of the signal remains after allowing for sales in between"
+    ),
+    "no_history_in_between": "Signal found one row back, so there’s no row in between to check",
+    "weak_beyond_target_history": (
+        "10% to under 30% of the signal remains after allowing for sales in between"
+    ),
+    "redundant_with_target_history": (
+        "Less than 10% of the signal remains after allowing for sales in between"
+    ),
+    "forecast_proxy_holds": "Signal found, but you’ll only have a forecast",
+    "target_history_not_conditioned": (
+        "Signal found, but too few rows to allow for sales in between"
+    ),
+    "intermittent_target": (
+        "Signal found, but many rows with zero sales make the result less reliable"
+    ),
+}
+CAUTION_WORDING: dict[ScreenCaution, str] = {
+    "retention_above_one": (
+        "The share of the signal left is an estimate, so a result above 100% adds no evidence"
+    ),
+    "conditioning_spans_forecast_gap": (
+        "The check took out sales you won’t know when you make the forecast, which can hide "
+        "a useful signal and make the verdict too strict"
+    ),
+    "possible_copy_of_target": (
+        "With the signal one row back, the page can’t tell whether this input copies "
+        "the column you forecast"
+    ),
+    "few_observations_per_lag": (
+        "Where the signal appears, too few rows remain to allow for sales in between"
+    ),
+}
+MAYBE_A_COPY = "The check can’t rule out that this input is a delayed or noisy copy of your sales"
+MAYBE_TOO_STRICT = (
+    "The check took out sales you won’t know when you make the forecast, which can hide "
+    "a useful signal and make the verdict too strict"
+)
+FORECAST_GAP_WORDING: dict[ScreenReason, str] = {
+    "holds_beyond_target_history": MAYBE_A_COPY,
+    "forecast_proxy_holds": MAYBE_A_COPY,
+    "intermittent_target": MAYBE_A_COPY,
+    "weak_beyond_target_history": MAYBE_TOO_STRICT,
+    "redundant_with_target_history": MAYBE_TOO_STRICT,
+    "no_legal_lag": MAYBE_TOO_STRICT,
+    "no_significant_signal": MAYBE_TOO_STRICT,
+    "known_future_signal": MAYBE_TOO_STRICT,
+    "no_history_in_between": MAYBE_TOO_STRICT,
+    "target_history_not_conditioned": MAYBE_TOO_STRICT,
+}
 QUOTED = 'Bob\'s "promo"\\n'
 # Codes by the columns they apply to, from the table in section 2.2 of the release plan.
 BOTH = {
@@ -107,8 +178,8 @@ def test_every_screened_row_has_verdict_and_reason(result: TableScreenResult) ->
     assert [row.driver for row in view.rows] == ["booked", QUOTED, "price"]
     for row in view.rows:
         assert row.verdict_label == _VERDICTS[row.verdict]
-        assert row.reason_text == _REASONS[row.reason]
-    assert view.rows[1].availability_text == "Published late (2)"
+        assert row.reason_text == _REASON_TEXTS[row.reason]
+    assert view.rows[1].availability_text == "Published 2 rows late"
     (withheld,) = view.withheld
     assert withheld.driver == "index"
     assert withheld.messages == (
@@ -116,6 +187,95 @@ def test_every_screened_row_has_verdict_and_reason(result: TableScreenResult) ->
         "Fill them in to test this input.",
     )
     assert view.package_version == __version__
+
+
+def test_every_reason_caution_and_role_has_a_page_text() -> None:
+    assert set(_REASON_TEXTS) == set(ScreenReason.__args__)
+    assert set(_CAUTION_TEXTS) == set(ScreenCaution.__args__)
+    assert set(_ROLE_TEXTS) == set(DriverRole.__args__)
+
+
+@pytest.mark.parametrize("reason", ScreenReason.__args__)
+def test_each_reason_code_shows_its_own_sentence(
+    result: TableScreenResult, reason: ScreenReason
+) -> None:
+    view = _view_with_first_row(result, reason=reason)
+    assert view.rows[0].reason_text == REASON_WORDING[reason]
+    assert f". {REASON_WORDING[reason]}. (" in view.checklist_markdown
+
+
+@pytest.mark.parametrize("caution", ScreenCaution.__args__)
+def test_each_caution_code_shows_its_own_sentence(
+    result: TableScreenResult, caution: ScreenCaution
+) -> None:
+    view = _view_with_first_row(result, cautions=(caution,))
+    assert view.rows[0].caution_texts == (CAUTION_WORDING[caution],)
+    assert f"  - {CAUTION_WORDING[caution]}.\n" in view.checklist_markdown
+
+
+@pytest.mark.parametrize("reason", ScreenReason.__args__)
+def test_forecast_gap_caution_depends_on_the_reason(
+    result: TableScreenResult, reason: ScreenReason
+) -> None:
+    view = _view_with_first_row(
+        result, reason=reason, cautions=("conditioning_spans_forecast_gap",)
+    )
+    expected = FORECAST_GAP_WORDING[reason]
+    assert view.rows[0].caution_texts == (expected,)
+    assert _checklist_cautions(view, driver="booked") == [f"  - {expected}."]
+
+
+def test_two_cautions_keep_their_order_beside_a_signal_that_holds(
+    result: TableScreenResult,
+) -> None:
+    view = _view_with_first_row(
+        result,
+        reason="holds_beyond_target_history",
+        cautions=("retention_above_one", "conditioning_spans_forecast_gap"),
+    )
+    expected = (
+        "The share of the signal left is an estimate, so a result above 100% adds no evidence",
+        MAYBE_A_COPY,
+    )
+    assert view.rows[0].caution_texts == expected
+    assert _checklist_cautions(view, driver="booked") == [f"  - {text}." for text in expected]
+
+
+@pytest.mark.parametrize("text", PAGE_TEXTS)
+def test_page_text_is_a_fragment_in_planner_words(text: str) -> None:
+    assert text
+    assert not text.endswith(".")
+    assert not PACKAGE_WORDS.search(text)
+
+
+@pytest.mark.parametrize(
+    ("availability", "expected"),
+    [
+        (DriverAvailability(role="known_future"), "Known in advance"),
+        (DriverAvailability(), "Only past values"),
+        (DriverAvailability(role="delayed", publication_delay=1), "Published 1 row late"),
+        (DriverAvailability(role="delayed", publication_delay=3), "Published 3 rows late"),
+        (DriverAvailability(role="forecast_proxy"), "Only as a forecast"),
+        (
+            DriverAvailability(role="forecast_proxy", publication_delay=1),
+            "Only as a forecast (actual values published 1 row late)",
+        ),
+        (
+            DriverAvailability(role="forecast_proxy", publication_delay=3),
+            "Only as a forecast (actual values published 3 rows late)",
+        ),
+    ],
+)
+def test_when_known_reaches_the_rows_and_the_checklist(
+    result: TableScreenResult, availability: DriverAvailability, expected: str
+) -> None:
+    cautions = tuple(ScreenCaution.__args__)
+    view = _view_with_first_row(result, availability=availability, cautions=cautions)
+    assert view.rows[0].availability_text == expected
+    assert f"({expected})" in view.checklist_markdown
+    assert view.rows[0].caution_texts == tuple(_CAUTION_TEXTS[code] for code in cautions)
+    for text in view.rows[0].caution_texts:
+        assert f"  - {text}.\n" in view.checklist_markdown
 
 
 def test_every_check_code_has_wording() -> None:
@@ -197,8 +357,10 @@ def test_checklist_covers_every_input(result: TableScreenResult) -> None:
     view = present_table_screen(result)
     text = view.checklist_markdown
     for row in view.rows:
-        assert f"{row.verdict_label}. {row.reason_text}" in text
-    assert "## Not tested\n\n- **index** (Past values)" in text
+        assert (
+            f"{row.verdict_label}. {_REASON_TEXTS[row.reason]}. ({row.availability_text})" in text
+        )
+    assert "## Not tested\n\n- **index** (Only past values)" in text
     assert "not that the input has no effect" in text
     assert not JARGON.search(text)
 
@@ -237,6 +399,19 @@ def test_python_call_reproduces_screen(
     assert isinstance(repeated, InputScreenResult)
     assert repeated.rows == screen.screen.rows
     assert repeated == screen.screen
+
+
+def _view_with_first_row(result: TableScreenResult, **changes: object) -> TableScreenView:
+    assert result.screen is not None
+    first, *others = result.screen.rows
+    screen = result.screen.model_copy(update={"rows": (first.model_copy(update=changes), *others)})
+    return present_table_screen(result.model_copy(update={"screen": screen}))
+
+
+def _checklist_cautions(view: TableScreenView, *, driver: str) -> list[str]:
+    lines = view.checklist_markdown.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"- **{driver}**"))
+    return list(itertools.takewhile(lambda line: line.startswith("  - "), lines[start + 1 :]))
 
 
 def _write_like_the_page(table: pd.DataFrame, path: Path) -> None:

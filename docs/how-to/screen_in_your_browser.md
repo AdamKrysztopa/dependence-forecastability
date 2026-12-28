@@ -113,7 +113,7 @@ Open **Details** to see the numbers behind a verdict. The share of the signal le
 
 ### Compare with correlation
 
-**Correlation against verdict** ranks inputs by the strength of their correlation with the column you forecast. It compares values in the same row of your original table, before any changes. This is the correlation Excel would show. Each row also shows the reason for its verdict, in the same words as the **Reason** column of the verdict table.
+**Correlation against verdict** ranks inputs by the strength of their correlation with the column you forecast. It compares values in the same row of your original table, before any changes. This is the correlation Excel would show. Each row also shows the reason for its verdict.
 
 The built-in example shows two reasons why the verdict can differ from what you’d expect from correlation.
 
@@ -138,6 +138,9 @@ A few other limits matter when you read the verdicts.
 - The more inputs you test, the more likely an unrelated one is to pass. The test is set to let about one unrelated input in a hundred pass.
 - If many of your sales figures are zero, the highest verdict an input can get is "Use with caution".
 - The verdicts depend on the availability settings you chose in step 2.
+- When you forecast more than one row ahead, an input with a useful signal can get "Borderline" or "Exclude" because the check allows for sales you won’t know yet.
+- With the page set to 7 rows ahead, an input whose effect on sales began 6 rows later and lingered got "Exclude" in 15 of 20 made-up tables, "Borderline" in 4 and "Use" in 1, although a simple model made better forecasts with it than without it in all 20.
+- With the page set to 7 rows ahead, a noisy copy of sales that followed a weekly pattern got "Use" in all 10 made-up tables, even though it added nothing to what the planner already knew.
 
 **About the example.** The seven verdicts match the known answers for this made-up table. That’s just one example. We tried eight other versions of the table, and the verdict for `filters_invoiced` matched the known answer in five.
 
@@ -168,7 +171,7 @@ We run all browser tests in Chromium. The privacy tests and a full run from tabl
 
 The page uses up to three workers at a time. In Chromium, the tab used up to 1.74 GB of memory during the run and 1.05 GB afterwards. If your browser reports 4 GB of memory or less, the page uses one worker and takes longer. If the engine stops, close other tabs or test fewer inputs.
 
-From start to final verdict, the built-in example took 32.3 s with three workers and 60.5 s with one. Each time is the median of three runs in headless Chromium on an Apple M4 Pro with 12 cores. The load average was 4.9 before the runs. The files were on the same computer, so allow extra time for the download. Your run time depends on your computer and the number of rows and inputs.
+From start to final verdict, the built-in example took 32.3 s with three workers and 60.5 s with one. Each time is the median of three runs in headless Chromium on an Apple M4 Pro with 12 cores. The load average was 4.9 before the runs. On a GitHub-hosted Ubuntu runner with 4 vCPUs (Intel Xeon 6975P-C), in headless Chromium 161, the example took 57.0 s with three workers and 99.1 s with one. These are also medians of three runs from a cold start. The files were on the same computer, so allow extra time for the download. Your run time depends on your computer and the number of rows and inputs.
 
 ## Keep or repeat the result
 
