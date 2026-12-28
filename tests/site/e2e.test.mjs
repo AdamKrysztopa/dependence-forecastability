@@ -122,6 +122,54 @@ test("verdict chips have text labels", async () => {
   }
 });
 
+test("the comparison shows the reason next to each verdict", async () => {
+  const { page, view } = await finishedExample();
+  const size = page.viewportSize();
+  const expected = Object.fromEntries(view.rows.map(({ driver, reason_text: reason }) => [driver, reason]));
+  const read = () => page.$$eval(".comparison li", (rows) => rows.map((row) => {
+    const reason = row.querySelector(".compare-reason");
+    const box = (node) => node.getBoundingClientRect().toJSON();
+    return {
+      name: row.querySelector(".compare-name").textContent, text: reason?.textContent,
+      visible: reason?.checkVisibility() ?? false, reason: reason && box(reason),
+      chip: box(row.querySelector(".chip")), chart: box(row.querySelector(".compare-chart")),
+      scrollWidth: reason?.scrollWidth, clientWidth: reason?.clientWidth,
+      scrollHeight: reason?.scrollHeight, clientHeight: reason?.clientHeight,
+    };
+  }));
+  const beside = ({ reason, chip }) =>
+    reason.left >= chip.right - 1 && reason.top < chip.bottom - 1 && reason.bottom > chip.top + 1;
+  const below = ({ reason, chip }) => reason.top >= chip.bottom - 1;
+  const chipBesideBar = ({ chart, chip }) => chip.left >= chart.right - 1;
+  const chipBelowBar = ({ chart, chip }) => chip.top >= chart.bottom - 1;
+  const reasonNotCutOff = ({ scrollWidth, clientWidth, scrollHeight, clientHeight }) =>
+    scrollWidth <= clientWidth + 1 && scrollHeight <= clientHeight + 1;
+  const layouts = [
+    [size, [beside, chipBesideBar]],
+    [{ width: 900, height: 844 }, [below, chipBesideBar]],
+    [{ width: 600, height: 844 }, [below, chipBelowBar]],
+    [{ width: 390, height: 844 }, [below, chipBelowBar]],
+  ];
+  assert.ok(await page.locator("#result").getByText(strings.compareHelp, { exact: true }).isVisible());
+  try {
+    for (const [viewport, arrangement] of layouts) {
+      await page.setViewportSize(viewport);
+      const rows = await read();
+      const at = `${viewport.width} px`;
+      assert.equal(rows.length, view.rows.length, at);
+      assert.deepEqual(Object.fromEntries(rows.map(({ name, text }) => [name, text])), expected, at);
+      for (const row of rows) {
+        const state = `${at}: ${JSON.stringify(row)}`;
+        assert.ok(row.visible && row.reason.width > 0 && row.reason.height > 0, state);
+        for (const holds of [reasonNotCutOff, ...arrangement]) assert.ok(holds(row), `${holds.name}, ${state}`);
+      }
+      assert.ok(await overflow(page) <= 0, `${at}: ${await overflow(page)} px too wide`);
+    }
+  } finally {
+    await page.setViewportSize(size);
+  }
+});
+
 test("the engine joins the results, not the page", async () => {
   const { page, view } = await finishedExample();
   const order = (await calls(page, "inspect"))[0].columns

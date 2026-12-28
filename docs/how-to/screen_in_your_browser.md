@@ -113,7 +113,7 @@ Open **Details** to see the numbers behind a verdict. The share of the signal le
 
 ### Compare with correlation
 
-**Correlation against verdict** ranks inputs by the strength of their correlation with the column you forecast. It compares values in the same row of your original table, before any changes. This is the correlation Excel would show.
+**Correlation against verdict** ranks inputs by the strength of their correlation with the column you forecast. It compares values in the same row of your original table, before any changes. This is the correlation Excel would show. Each row also shows the reason for its verdict, in the same words as the **Reason** column of the verdict table.
 
 The built-in example shows two reasons why the verdict can differ from what you’d expect from correlation.
 

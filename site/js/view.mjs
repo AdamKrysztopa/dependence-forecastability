@@ -552,6 +552,7 @@ function comparisonSection(view) {
               element("span", { class: "compare-chart", children: [svg] }),
               element("span", { class: "compare-value", text: formatCorrelation(row.same_period) }),
               verdictChip(row.verdict, row.verdict_label),
+              element("span", { class: "compare-reason", text: row.reason_text }),
             ],
           });
         }),

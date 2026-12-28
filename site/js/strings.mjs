@@ -138,7 +138,7 @@ export const strings = {
   checksNone: "Nothing in the table needed attention.",
   severity: { blocking: "Stopped", adjusted: "Adjusted", notice: "Note" },
   compareTitle: "Correlation against verdict",
-  compareHelp: "These are the correlations Excel would show for your original columns, strongest first. Even a high correlation doesn’t tell you whether an input will help your forecast.",
+  compareHelp: "Excel’s correlation compares each input with the column you forecast in the same row. A verdict uses only the values you know when you make the forecast and asks whether they add information. That’s why a high correlation can end in “Exclude” and a low one in “Use”. The reason is next to each verdict.",
   compareLabel: "Inputs sorted by correlation",
   limitsTitle: "What this screen can miss",
   limitsText: "In our tests, an input changed sales by about two thirds of a standard deviation on 15% of days. The screen picked up the effect in 19 or 20 of 40 tables. For products with low sales, it picked up a 60% increase in 10 of 40 tables. An input can also pass just because it follows the same weekly or yearly pattern as sales.",
