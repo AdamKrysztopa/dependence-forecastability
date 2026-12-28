@@ -18,13 +18,18 @@ Start here in this order:
 6. examples/minimal_covariant.py
 7. docs/examples_index.md
 8. docs/how-to/screen_candidate_drivers.md
-9. docs/reference/estimator_notes.md
+9. docs/how-to/screen_in_your_browser.md
+10. docs/reference/estimator_notes.md
 
 Key invariants and surfaces:
 
 - Keep AMI and pAMI horizon-specific; do not pre-aggregate before triage.
 - In rolling-origin evaluation, compute diagnostics on train windows only.
 - To decide which candidate drivers a model may see, call `run_input_screen` with a horizon and a `DriverAvailability` per driver (v0.6.0). Ask the user when each driver becomes known; do not guess it.
+- If the target or drivers have a slow trend, pass `trend_removal="trailing_mean"` to `run_input_screen` (v0.7.0). It does not remove weekly or yearly patterns.
+- If target values repeat, as in counts, `run_input_screen` adds seeded noise to the target before the tests; `result.tie_break` records it (v0.7.0).
+- An `exclude` verdict means that no usable signal was found, not that there is no effect.
+- For a user without Python, point to the browser page: <https://adamkrysztopa.github.io/dependence-forecastability/> (beta). It takes a paste from Excel or a CSV file, not an `.xlsx` file, and does not upload the table.
 - `run_triage` tests each lag alone by default; set `significance_correction="romano_wolf"` for a family-wise decision.
 - Surrogate significance is optional, requires feasible sample size, and needs at least 99 surrogates.
 - CLI, API, scripts, MCP, and agents are optional access or narration layers around the same deterministic outputs.

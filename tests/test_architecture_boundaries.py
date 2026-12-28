@@ -236,14 +236,16 @@ def test_diagnostics_have_no_infra_imports() -> None:
 # Rule 5 — adapter utilities must not import primary transport adapters
 # ---------------------------------------------------------------------------
 
-_TRANSPORT_ADAPTER_NAMES = frozenset(["api", "cli", "dashboard", "mcp_server", "pydantic_ai_agent"])
+_TRANSPORT_ADAPTER_NAMES = frozenset(
+    ["api", "browser_bridge", "cli", "dashboard", "mcp_server", "pydantic_ai_agent"]
+)
 
 
 def test_adapter_utilities_do_not_import_transport_adapters() -> None:
     """Shared adapter utilities must not reverse-couple to primary transport adapters.
 
-    Primary transport adapters (api, cli, dashboard, mcp_server, pydantic_ai_agent)
-    may use shared utilities, but shared utilities must not depend back on them.
+    Primary transport adapters (api, browser_bridge, cli, dashboard, mcp_server,
+    pydantic_ai_agent) may use shared utilities, but shared utilities must not depend back on them.
     """
     adapters_dir = ROOT / "src/forecastability/adapters"
     utility_files: list[Path] = [
@@ -251,6 +253,7 @@ def test_adapter_utilities_do_not_import_transport_adapters() -> None:
         for p in adapters_dir.glob("*.py")
         if p.stem not in _TRANSPORT_ADAPTER_NAMES and p.name != "__init__.py"
     ]
+    utility_files += [p for p in (adapters_dir / "rendering").rglob("*.py")]
     # include agents/ sub-package (payloads/ and runtime/ subdirectories included)
     agents_dir = adapters_dir / "agents"
     if agents_dir.exists():
@@ -273,7 +276,7 @@ def test_adapter_utilities_do_not_import_transport_adapters() -> None:
 
     assert not violations, (
         "Adapter utility modules must not import primary transport adapters "
-        "(api, cli, dashboard, mcp_server, pydantic_ai_agent).\n" + "\n".join(violations)
+        f"({', '.join(sorted(_TRANSPORT_ADAPTER_NAMES))}).\n" + "\n".join(violations)
     )
 
 

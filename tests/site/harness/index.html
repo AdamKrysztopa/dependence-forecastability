@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site harness</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/site/css/app.css">
+  <script type="module" src="harness.mjs"></script>
+</head>
+<body>
+  <main class="page">
+    <h1>Harness: mock data, not a real run</h1>
+    <section class="step"><h2>Ruler</h2><div id="ruler"></div></section>
+    <section class="step"><h2>Your own table</h2><div id="result"></div></section>
+    <section class="step"><h2>Example, part finished</h2><div id="partial"></div></section>
+    <section class="step"><h2>Refused table</h2><div id="refused"></div></section>
+  </main>
+</body>
+</html>

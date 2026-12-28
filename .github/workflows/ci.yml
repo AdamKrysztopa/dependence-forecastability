@@ -85,7 +85,7 @@ jobs:
         # Perf-budget tests (PBE-F*) are wall-clock assertions tuned for fast
         # local hardware; slow shared GitHub runners make them flaky as a merge
         # gate. They run in the separate non-blocking "perf-budgets" job below.
-        run: uv run pytest -q -ra -n auto -m "not perf_budget"
+        run: uv run pytest -q -ra -n auto -m "not perf_budget and not calibration"
 
       - name: Build package artifacts
         run: uv build
@@ -152,6 +152,90 @@ jobs:
 
       - name: Run perf-budget tests
         run: uv run pytest -q -ra -n auto -m perf_budget
+
+  site:
+    name: Browser page (build, parity, and browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # Contract with tests/site: the tests read the built page from outputs/site/, and the
+    # parity test writes outputs/site-tests/parity.json as
+    #   {"platform": ..., "compared_floats": N, "differing_floats": M,
+    #    "max_abs_diff": X, "decisions_equal": true|false}
+    # The tests decide pass or fail; this job reports the numbers and publishes nothing.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*"
+
+      - name: Sync development dependencies
+        run: |
+          set -euo pipefail
+          uv sync --dev --all-extras
+
+      - name: Cache Pyodide downloads
+        # build_site.py checks every cached file against the lock before using it.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: outputs/pyodide-cache/
+          key: pyodide-${{ hashFiles('site/runtime.lock.json') }}
+
+      - name: Build the site
+        run: uv run python scripts/build_site.py
+
+      - name: Install browser test dependencies
+        run: |
+          set -euo pipefail
+          npm ci --prefix tests/site
+          npx --prefix tests/site playwright install --with-deps chromium firefox webkit
+
+      - name: Run Node, parity, and browser tests
+        run: npm --prefix tests/site test
+
+      - name: Report parity numbers
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          report="outputs/site-tests/parity.json"
+          if [ ! -f "${report}" ]; then
+            echo "No parity report: ${report} was not written." | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
+          jq -r '
+            if any(.platform, .compared_floats, .differing_floats, .max_abs_diff, .decisions_equal; . == null)
+            then error("parity.json lacks a required field")
+            else
+              "### Browser and native parity", "",
+              "- Platform: \(.platform)",
+              "- Compared floats: \(.compared_floats)",
+              "- Differing floats: \(.differing_floats)",
+              "- Largest absolute difference: \(.max_abs_diff)",
+              "- Decisions equal: \(.decisions_equal)"
+            end
+          ' "${report}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload site test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-tests
+          path: outputs/site-tests/
+          if-no-files-found: warn
 
   docs-contract:
     name: Docs contract checks

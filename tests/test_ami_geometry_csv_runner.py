@@ -114,7 +114,13 @@ def test_csv_runner_module_import_does_not_force_backend(monkeypatch: pytest.Mon
         use_calls.append((backend, force))
 
     monkeypatch.setattr(matplotlib, "use", _spy_use)
-    sys.modules.pop(module_name, None)
+    # A fresh import also rebinds the module on its parent package, which delitem does not undo.
+    monkeypatch.setattr(
+        sys.modules["forecastability.adapters.csv"],
+        "ami_geometry_csv_runner",
+        sys.modules[module_name],
+    )
+    monkeypatch.delitem(sys.modules, module_name, raising=False)
 
     importlib.import_module(module_name)
 
@@ -129,9 +135,11 @@ def test_top_level_import_does_not_force_backend(monkeypatch: pytest.MonkeyPatch
         use_calls.append((backend, force))
 
     monkeypatch.setattr(matplotlib, "use", _spy_use)
-    sys.modules.pop("forecastability", None)
-    sys.modules.pop("forecastability.adapters.csv", None)
-    sys.modules.pop("forecastability.adapters.csv.ami_geometry_csv_runner", None)
+    monkeypatch.delitem(sys.modules, "forecastability", raising=False)
+    monkeypatch.delitem(sys.modules, "forecastability.adapters.csv", raising=False)
+    monkeypatch.delitem(
+        sys.modules, "forecastability.adapters.csv.ami_geometry_csv_runner", raising=False
+    )
 
     importlib.import_module("forecastability")
 

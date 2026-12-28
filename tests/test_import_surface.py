@@ -21,6 +21,11 @@ path = Path("docs/fixtures/input_screen/expected/demand_panel_screen.json")
 InputScreenResult.model_validate_json(path.read_text(encoding="utf-8")).to_markdown()
 """
 
+_BRIDGE = """
+from forecastability.adapters import browser_bridge
+assert '"ok":true' in browser_bridge.example_table("")
+"""
+
 
 @pytest.mark.parametrize(
     ("source", "absent"),
@@ -29,6 +34,7 @@ InputScreenResult.model_validate_json(path.read_text(encoding="utf-8")).to_markd
         ("import forecastability.triage", _HEAVY),
         (_DEFAULT_TRIAGE, ("matplotlib", "statsmodels")),
         (_MARKDOWN, _HEAVY),
+        (_BRIDGE, ("pydantic_settings", "statsmodels", "matplotlib")),
     ],
 )
 def test_heavy_packages_stay_unloaded(source: str, absent: tuple[str, ...]) -> None:

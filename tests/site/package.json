@@ -1,0 +1,15 @@
+{
+  "name": "forecastability-site-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm run test:parser && npm run test:browser",
+    "test:parser": "node --test parse_table.test.mjs",
+    "test:browser": "node harness/check_build.mjs && node --test --test-concurrency=1 --test-timeout=2400000 parity.test.mjs e2e.test.mjs",
+    "fixtures": "node harness/make_fixtures.mjs",
+    "screenshots": "node harness/screenshots.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

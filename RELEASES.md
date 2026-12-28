@@ -18,6 +18,7 @@ so the full v0.4.0+ product history is visible in one place.
 
 | Core tag | Sibling tag | Core highlights | Sibling highlights |
 | --- | --- | --- | --- |
+| `v0.7.0` | — | The input screen as a [browser page](docs/how-to/screen_in_your_browser.md), a fix for targets with repeated values, optional slow-trend removal in `run_input_screen` | — |
 | `v0.6.0` | — | `run_input_screen`, driver availability, demand-pattern diagnostic, selectable significance correction, Python 3.13 and 3.14 | — |
 | `v0.5.1` | — | Internal structure only: hexagonal migration completed | — |
 | `v0.5.0` | — | KSG-II default estimator, Schreiber transfer entropy, significance correction service, `domain/` layer | — |

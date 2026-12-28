@@ -9,6 +9,44 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
+> **v0.7.0 — Screen it in your browser.** You can now screen inputs without
+> uploading your table. This release also fixes a problem with repeated target
+> values and lets you remove slow trends. See the
+> [release notes](docs/releases/v0.7.0.md) and the
+> [migration guide](docs/migration/v0.6.x_to_v0.7.0.md).
+
+### Added
+
+- **Screen inputs in your browser** at <https://adamkrysztopa.github.io/dependence-forecastability/> (beta). Paste a table from Excel or open a CSV file. Say when each input is known. The page gives a verdict and a reason for every input it can test. The "Correlation against verdict" block shows the reason next to each verdict. It runs the same open-source Python package in your browser tab without uploading your table. Try the built-in example with known answers. You can download a checklist, save the result as JSON, and copy the Python call. See [Screen inputs in your browser](docs/how-to/screen_in_your_browser.md).
+- **`run_input_screen(trend_removal="trailing_mean")`** compares each value with the trailing mean of its own series before testing. This helps the screen distinguish a signal from a trend shared by two growing series. Trend removal is off by default in Python and on by default in the browser.
+- **The page checks your table before testing.** It explains when missing values, constant columns, columns with only a trend, or too little history prevent a verdict. It never fills in missing values or drops rows because a value is missing. If the table is short, the page reduces the largest lag and tells you.
+- **`InputScreenResult.tie_break`** and **`InputScreenResult.trend_removal`** record how the screen prepared the series. Both are `None` if the screen made no changes.
+- New pages include [Screen inputs in your browser](docs/how-to/screen_in_your_browser.md) and the [migration guide](docs/migration/v0.6.x_to_v0.7.0.md).
+
+### Changed
+
+- **Default results change only for targets with repeated values.** If any target value repeats, `run_input_screen` adds seeded noise to the target before testing. The maximum adjustment is half the smallest gap between distinct values, with a minimum of 0.001 standard deviations. The numbers differ from v0.6.0, and a verdict can change. All other default numeric results match v0.6.0. A byte-by-byte comparison with the v0.6.0 wheel for targets without repeats gave equal results in 11 of 11 tables (the built-in example and 10 made-up tables, with the same NumPy, SciPy, and scikit-learn versions on both sides, on Apple silicon).
+
+### Fixed
+
+- **Too many unrelated inputs passed when target values repeated.** With whole-number sales, v0.6.0 let 12 of 40 unrelated yes/no inputs through (`max_lag=40`, horizon 7), compared with 0 of 40 for a continuous target. The v0.7.0 results for continuous, whole-number, count, and zero-heavy targets were 0, 0, 1, and 1 of 40, in that order. For whole-number targets at `max_lag=40`, the count was 0 of 40.
+
+### Deferred
+
+- Deprecated import paths scheduled for removal in v0.7.0 will remain available until v0.8.0.
+- Two changes to the defaults are now planned for v0.8.0. They affect the family-wise correction in `run_triage` and the per-lag rule for `informative_horizons`.
+
+### Known limits
+
+- "Exclude" means the screen found no signal. The input may still have an effect. The screen doesn’t run a back-test or establish cause and effect.
+- **The screen misses many moderate effects.** In tests with an effect of about two thirds of a standard deviation on 15% of days, the screen detected it in 19 of 40 runs with whole-number targets and 20 of 40 with continuous targets. It detected a larger effect (+14 with a standard deviation of about 12) in 40 of 40 runs. For counts with a mean of about 2, it detected a 60% increase in 10 of 40 runs.
+- For very low counts or a yes/no target, the added noise can be large relative to the spread of the values. We didn’t measure retention in those cases.
+- Trend removal leaves weekly and yearly patterns in place. An input that follows the same calendar as the target can still pass. We haven’t tested trend removal at `max_lag` values from 7 to 9.
+- The page handles one series at a time. Paste cells from Excel or open a CSV file. The page can’t open an `.xlsx` file. The full tests run in Chromium. Tests in Firefox and WebKit cover a complete run and privacy. We haven’t tested phones.
+- The verdicts match the known answers in the built-in example. This demonstration alone can’t tell you how the screen will perform on other tables.
+
 ## [0.6.0] - 2026-12-27
 
 > **v0.6.0 — Demand-ready triage.** Decide which drivers a forecasting model

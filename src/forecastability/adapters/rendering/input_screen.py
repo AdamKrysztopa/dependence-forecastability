@@ -14,7 +14,7 @@ from forecastability.domain.results.input_screen import (
     ScreenReason,
     ScreenVerdict,
 )
-from forecastability.domain.value_objects.availability import DriverRole
+from forecastability.domain.value_objects.availability import DriverAvailability, DriverRole
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -69,6 +69,28 @@ _VERDICT_COLOURS: dict[ScreenVerdict, str] = {
 }
 
 
+def verdict_label(verdict: ScreenVerdict) -> str:
+    """Return the label of a verdict code."""
+    return _VERDICTS[verdict]
+
+
+def reason_text(reason: ScreenReason) -> str:
+    """Return the wording of a reason code."""
+    return _REASONS[reason]
+
+
+def caution_text(caution: ScreenCaution) -> str:
+    """Return the wording of a caution code."""
+    return _CAUTIONS[caution]
+
+
+def availability_text(availability: DriverAvailability) -> str:
+    """Return when a driver is known, with its delay in periods if there is one."""
+    text = _ROLES[availability.role]
+    delay = availability.publication_delay
+    return f"{text} ({delay})" if delay else text
+
+
 def render_input_screen_markdown(result: InputScreenResult) -> str:
     """Render the screen as a Markdown table, one row per driver, plus its limits."""
     lines = [
@@ -116,7 +138,7 @@ def render_input_screen_markdown(result: InputScreenResult) -> str:
 def _markdown_row(row: DriverScreenRow) -> str:
     cells = (
         row.driver.replace("|", "\\|"),
-        _availability_text(row),
+        availability_text(row.availability),
         _lag_range(row.legal_lags),
         "–" if row.peak_lag is None else str(row.peak_lag),
         "–" if row.cross_ami is None else f"{row.cross_ami:.3f}",
@@ -125,12 +147,6 @@ def _markdown_row(row: DriverScreenRow) -> str:
         _REASONS[row.reason],
     )
     return f"| {' | '.join(cells)} |"
-
-
-def _availability_text(row: DriverScreenRow) -> str:
-    text = _ROLES[row.availability.role]
-    delay = row.availability.publication_delay
-    return f"{text} ({delay})" if delay else text
 
 
 def _lag_range(lags: tuple[int, ...]) -> str:
@@ -207,7 +223,11 @@ def save_input_screen_figure(result: InputScreenResult, path: Path) -> Path:
 
 
 __all__ = [
+    "availability_text",
     "build_input_screen_figure",
+    "caution_text",
+    "reason_text",
     "render_input_screen_markdown",
     "save_input_screen_figure",
+    "verdict_label",
 ]

@@ -22,7 +22,8 @@ Baseline framing, invariants, and mathematical definitions still live in the mai
 | **[v0_4_3_lag_aware_catt_mod_mrmr_plan_template_aligned.md](implemented/v0_4_3_lag_aware_catt_mod_mrmr_plan_template_aligned.md)** | **v0.4.3 — Lag-Aware ModMRMR sparse covariate-lag selection with Catt-style scoring and release-surface hardening** | **Shipped (v0.4.3)** |
 | **[v0_5_0_review_hardening_ultimate_plan.md](implemented/v0_5_0_review_hardening_ultimate_plan.md)** | **v0.5.0 — review-driven hardening: math honesty, architecture realignment, efficiency reset** | **Shipped (v0.5.0)** |
 | **[v0_5_1_finish_hex_migration_plan.md](implemented/v0_5_1_finish_hex_migration_plan.md)** | **v0.5.1 (patch) — finish the hexagonal migration: Strangler-Fig cycle removal (HEX-*), first-party boundary test + cycle detection, `utils/` leaf split. Structure-only; additive deprecations, public surface byte-stable.** | **Shipped (v0.5.1; landed on `main`; layer graph acyclic, boundary test enforced)** |
-| **[v0_6_0_demand_ready_triage_ultimate_plan.md](implemented/v0_6_0_demand_ready_triage_ultimate_plan.md)** | **v0.6.0 — demand-ready triage: one-call driver screen, availability-aware lags, demand-pattern diagnostic, explicit significance contract, Python 3.13 and 3.14** | **Implemented (v0.6.0, current version)** |
+| **[v0_6_0_demand_ready_triage_ultimate_plan.md](implemented/v0_6_0_demand_ready_triage_ultimate_plan.md)** | **v0.6.0 — demand-ready triage: one-call driver screen, availability-aware lags, demand-pattern diagnostic, explicit significance contract, Python 3.13 and 3.14** | **Shipped (v0.6.0)** |
+| **[v0_7_0_screen_in_browser_ultimate_plan.md](implemented/v0_7_0_screen_in_browser_ultimate_plan.md)** | **v0.7.0 — screen it in your browser: the input screen as a static page, a tie-break for targets with repeated values, opt-in slow-trend removal** | **Implemented (v0.7.0, current version); awaiting owner sign-off for publication** |
 | [aux_documents/developer_instruction_repo_scope.md](../plan/aux_documents/developer_instruction_repo_scope.md) | Reviewer scope directive (driver document for v0.3.4 revision, v0.3.5 revision, v0.4.0) | Reference |
 
 ## Completed — triage extension epic
@@ -48,7 +49,7 @@ The math-grounded feature backlog that fed the development plan:
 
 ## Planning policy
 
-- The triage extension epic is **complete**; the current version is **v0.6.0**.
+- The triage extension epic is **complete**; the current version is **v0.7.0**.
 - The [finish-hex-migration plan](implemented/v0_5_1_finish_hex_migration_plan.md) shipped as **v0.5.1** (landed on `main` via branch `refactor/finish-hex-migration`). It was structure-only (Strangler-Fig cycle removal) and shipped as a patch release with additive `DeprecationWarning` shims only; the top-level layer graph is now acyclic, `domain`/`ports` are first-party-closed, and `tests/test_architecture_boundaries.py` enforces no first-party leaks and no layer cycles behind a byte-stable public surface.
 - The [cleaning plan](implemented/v0_2_x_cleaning_hexagonal_realignment_plan.md) tracks hexagonal realignment and type-checker compliance (complete).
 - The [PyPI release plan](implemented/v0_2_x_pypi_publication_plan.md) tracks naming, metadata, artifact validation, and Trusted Publishing (complete).

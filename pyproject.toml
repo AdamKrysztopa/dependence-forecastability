@@ -1,6 +1,6 @@
 [project]
 name = "dependence-forecastability"
-version = "0.6.0"
+version = "0.7.0"
 description = "Forecastability triage for time series using AMI, pAMI, and covariate-aware dependence diagnostics before expensive model search."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -106,6 +106,8 @@ exclude = [
   "outputs/",
   "data/raw/m4/",
   "data/raw/causal_rivers/",
+  "site/",
+  "tests/site/",
 ]
 
 [tool.ruff]
@@ -130,4 +132,5 @@ testpaths = ["tests"]
 markers = [
   "slow: marks tests as slow (deselect with '-m \"not slow\"')",
   "perf_budget: marks performance budget tests (run with -m perf_budget)",
+  "calibration: marks the 40-seed error-rate tests of the input screen (run with -m calibration)",
 ]

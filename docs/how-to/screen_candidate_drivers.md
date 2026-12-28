@@ -5,6 +5,8 @@ Decide which inputs a forecasting model should see, before you train one.
 
 `run_input_screen` takes a target, a set of candidate drivers, a forecast horizon, and a statement of when each driver becomes known. It returns one verdict per driver, with the evidence behind it.
 
+You can also use the [browser page](screen_in_your_browser.md) without installing Python.
+
 This page follows [`examples/input_screen/screen_demand_drivers.py`](../../examples/input_screen/screen_demand_drivers.py). It needs no optional extras:
 
 ```bash
@@ -50,7 +52,7 @@ availability = {
 | `delayed` | Known `publication_delay` periods later | `horizon + publication_delay` and above |
 | `forecast_proxy` | Production will use a forecast of the driver | `horizon` and above; the verdict is never better than `use_with_caution` |
 
-Weather is a `forecast_proxy`, not a `known_future` driver: next week's temperature is a forecast with its own error.
+Weather is a `forecast_proxy`, not a `known_future` driver: next week's temperature is a forecast with its own error. The screen tests only actual values from at least `horizon` periods back. It can’t evaluate the forecast of the driver itself. A driver that affects sales on the same day can therefore get `exclude` even if a good forecast of that driver would help. See [Only as a forecast](screen_in_your_browser.md#only-as-a-forecast).
 
 ## 3. Run the screen
 
@@ -139,6 +141,46 @@ contract = build_forecast_prep_contract(
 print(contract.past_covariates, contract.future_covariates, contract.rejected_covariates)
 ```
 
+## Remove slow trends
+
+*New in 0.7.0.* Two series can look related just because both grow over time. If your target or drivers have a slow trend, you can remove it before testing.
+
+```python
+result = run_input_screen(
+    target,
+    drivers,
+    horizon=7,
+    availability=availability,
+    max_lag=21,
+    trend_removal="trailing_mean",
+)
+print(result.trend_removal)
+```
+
+The screen compares each value with the mean of the last `max(2 * max_lag, 28)` values in the same series, including the current value.
+
+- **Ratio or difference.** If any value is zero or negative, the screen subtracts the mean. For a strictly positive series, it compares ratios and differences. It chooses the ratio if the size of the deviations is less strongly correlated with the series level for ratios than for differences.
+- **Few distinct values.** The screen leaves drivers with 12 or fewer distinct values, such as yes/no flags, unchanged. It always processes the target.
+- **Rows.** The screen drops the first `max(2 * max_lag, 28) - 1` rows from every series. Add that many rows to the usual minimum of `max_lag + 51` target values. `result.n_observations` counts the rows tested.
+- **Trend only.** If removing the trend leaves no variation, the call raises a `ValueError` that names the series.
+
+`result.trend_removal` records the window, the number of rows dropped, and the operation used for the target and each driver. It’s `None` when trend removal is off. That’s the default in Python (`trend_removal="none"`). The browser turns it on by default.
+
+Trend removal leaves weekly and yearly patterns in place. A driver that follows the same calendar as the target can still pass. We tested the option at `max_lag` values of 10 and above. Values from 7 to 9 remain untested.
+
+## Repeated target values
+
+*Changed in 0.7.0.* If a target value repeats, as often happens with counts or rounded sales, the screen adds seeded noise to the target before testing. Without this adjustment, too many unrelated drivers passed.
+
+- **When it applies.** A single repeated value is enough. If trend removal is on, the screen checks for repeats after removing the trend. It adds no noise if all target values are distinct.
+- **Size.** The maximum adjustment is half the smallest gap between distinct values, with a minimum of 0.001 standard deviations. For whole numbers, the usual limits are plus or minus 0.5.
+- **What stays unchanged.** The screen never adds noise to drivers. It classifies the demand pattern using the original target.
+- **Repeatability.** The noise depends on `random_state`. Changing `n_jobs` or the other drivers has no effect on it.
+
+You can’t turn this adjustment off. `result.tie_break` records the number and share of repeated values, the size of the noise, and the seed. It’s `None` when no value repeats.
+
+For targets with repeated values, the numbers differ from 0.6.0 and verdicts can change. See the [migration guide](../migration/v0.6.x_to_v0.7.0.md). For very low counts or a yes/no target, the noise can be large relative to the spread of the values. We didn’t measure retention in those cases.
+
 ## What the screen does not tell you
 
 - **It is not a back-test.** It measures association and redundancy on the data you pass in. Whether a driver improves a forecast is a question for a rolling-origin back-test.
@@ -147,9 +189,9 @@ print(contract.past_covariates, contract.future_covariates, contract.rejected_co
 - **It looks at one driver at a time.** Two drivers that carry the same information can both get `use`.
 - **It does not correct for the number of drivers.** At the default `alpha=0.01`, about one unrelated driver in a hundred passes the significance test.
 - **It is only as right as the availability you declare.**
-- **It assumes stationary series.** Two unrelated series that both trend look related. Difference or detrend them first.
+- **It assumes stationary series.** Two unrelated series can look related if both have a trend. Set `trend_removal="trailing_mean"` or prepare the series yourself by differencing or detrending them. Weekly and yearly patterns remain unless you remove them separately.
 
-In a rolling-origin evaluation, pass the training window only. If the screen sees the test period, the selection has already used it.
+In a rolling-origin evaluation, pass the training window only. If the screen sees the test period, the selection has already used it. The same rule applies to trend removal. Each mean uses only past and current values, but the screen uses the whole series to choose between the ratio and the difference.
 
 ## Settings
 

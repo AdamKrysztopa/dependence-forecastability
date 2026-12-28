@@ -2,7 +2,7 @@
 
 The covariant interpretation agent has moved to
 :mod:`forecastability.adapters.agents.runtime.covariant_interpretation_agent`.
-This shim will be removed in v0.7.0.
+This shim will be removed in v0.8.0.
 """
 
 import warnings as _warnings

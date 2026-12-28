@@ -13,6 +13,22 @@ should come before model selection:
 > **Does this time series contain exploitable structure, and what should a
 > forecasting model be allowed to use?**
 
+**Try it in your browser:** <https://adamkrysztopa.github.io/dependence-forecastability/>
+
+Paste a table from Excel or open a CSV file. Say when each input is known.
+For each input it can test, the page gives a verdict (Use, Use with caution,
+Borderline, or Exclude) and explains why. The same open-source Python package
+runs in your browser. Your table is never uploaded.
+[How to use the page](docs/how-to/screen_in_your_browser.md).
+
+![The built-in example shows the verdict, reason, and correlation with demand for each of seven made-up inputs](docs/img/screen_in_browser_example.png)
+
+The built-in example uses a made-up table with known answers. This one example
+can’t tell you how the screen will perform on other data.
+
+The Python example below screens three of these inputs with the page’s trend
+removal turned off.
+
 ```python
 from forecastability import (
     DriverAvailability,
@@ -69,11 +85,13 @@ MLForecast, StatsForecast, Nixtla, sklearn, Prophet, or custom models.
 [![Research base](https://img.shields.io/badge/research%20base-AMI%20%2B%20pAMI%20%2B%20causal%20screening-2E8B57.svg)](docs/theory)
 [![Examples](https://img.shields.io/badge/examples-forecastability--examples-0A7B83.svg)](https://github.com/AdamKrysztopa/forecastability-examples)
 
-> **v0.6.0** — `run_input_screen` gives one verdict per candidate driver;
-> `DriverAvailability` keeps lags that are not known in time out of the
-> selection; `classify_demand_pattern` flags intermittent demand. Python 3.13 and
-> 3.14 are supported. See the [release notes](docs/releases/v0.6.0.md) and the
-> [migration guide](docs/migration/v0.5.x_to_v0.6.0.md).
+> **v0.7.0** — You can now screen inputs on a
+> [page in your browser](https://adamkrysztopa.github.io/dependence-forecastability/).
+> `run_input_screen` can remove slow trends with `trend_removal`. When target
+> values repeat, as with whole-number sales, fewer unrelated inputs now pass.
+> Results for these targets differ from v0.6.0. See the
+> [release notes](docs/releases/v0.7.0.md) and the
+> [migration guide](docs/migration/v0.6.x_to_v0.7.0.md).
 
 ---
 

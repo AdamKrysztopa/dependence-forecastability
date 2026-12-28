@@ -27,6 +27,8 @@ from forecastability.services.screen_verdict_service import (
     check_history,
     decide_verdict,
 )
+from forecastability.services.tie_break_service import break_ties
+from forecastability.services.trend_removal_service import remove_slow_trend, trend_window
 from forecastability.use_cases.run_covariant_analysis import run_covariant_analysis
 
 # cross-pAMI returns 0 below 50 aligned pairs, which would read as "redundant".
@@ -46,6 +48,7 @@ def run_input_screen(
     n_surrogates: int = 99,
     alpha: float = 0.01,
     significance_correction: Literal["romano_wolf", "none"] = "romano_wolf",
+    trend_removal: Literal["none", "trailing_mean"] = "none",
     random_state: int = 42,
     n_jobs: int = 1,
 ) -> InputScreenResult:
@@ -57,9 +60,18 @@ def run_input_screen(
     history. The screen establishes availability, association, and redundancy. It
     does not establish cause, and it is not a back-test.
 
-    The test assumes stationary series: remove trends first, or two unrelated
-    trending series look related. In a rolling-origin evaluation, pass the training
-    window only.
+    The test assumes stationary series: two unrelated trending series look related
+    unless ``trend_removal="trailing_mean"`` is set or the trends are removed first. In
+    a rolling-origin evaluation, pass the training window only. This also holds for
+    trend removal, because its choice between ratio and difference reads the whole
+    column.
+
+    If any target value repeats, as in counts or rounded data, the tests use a
+    target with seeded noise of up to half the smallest gap between its values (at
+    least 0.001 standard deviations), so usually plus or minus 0.5 for whole numbers;
+    ``tie_break`` on the result records it. With trend removal on, this applies to the
+    target after removal. Drivers never get noise, and the demand pattern always uses
+    the target as given.
 
     Args:
         target: One-dimensional target series.
@@ -68,13 +80,18 @@ def run_input_screen(
         horizon: Forecast horizon in periods.
         availability: When each driver becomes known. Every driver needs an entry.
         max_lag: Largest lag to test. The target needs ``max_lag + 51`` values, and
-            about ``11 * max_lag`` for retention to be measurable at every lag.
+            about ``11 * max_lag`` for retention to be measurable at every lag. Trend
+            removal needs ``max(2 * max_lag, 28) - 1`` more, which it drops.
         n_surrogates: Phase-randomised targets per driver; at least 99.
         alpha: Error rate of the significance decision, one-sided. It must be at
             least ``1 / (n_surrogates + 1)``.
         significance_correction: ``"romano_wolf"`` holds *alpha* over all legal lags
             of a driver. ``"none"`` tests each lag alone, so a driver without any
             signal passes far more often than *alpha*.
+        trend_removal: ``"trailing_mean"`` compares each value with the mean of the
+            latest ``max(2 * max_lag, 28)`` values, its own included, by ratio or by
+            difference. Drivers with 12 or fewer distinct values keep their values.
+            Weekly and yearly patterns stay. ``trend_removal`` on the result records it.
         random_state: Seed. A verdict does not depend on which other drivers are
             screened with it.
         n_jobs: Worker processes; ``-1`` uses all CPUs. Results do not depend on it.
@@ -83,39 +100,41 @@ def run_input_screen(
         One verdict per driver, with its evidence.
 
     Raises:
-        ValueError: If the inputs, the availability mapping, or the surrogate
-            settings are invalid.
+        ValueError: If the inputs, the availability mapping, or the settings are
+            invalid, if trend removal leaves nothing to test in a column, or if the
+            repeated values of the target cannot be separated.
     """
-    if horizon < 1:
-        raise ValueError(f"horizon must be >= 1, got {horizon}")
+    _require_valid_settings(
+        horizon=horizon,
+        n_surrogates=n_surrogates,
+        alpha=alpha,
+        significance_correction=significance_correction,
+        trend_removal=trend_removal,
+        n_jobs=n_jobs,
+    )
     if not drivers:
         raise ValueError("drivers must contain at least one candidate series")
-    if significance_correction not in {"romano_wolf", "none"}:
-        raise ValueError(
-            "significance_correction must be 'romano_wolf' or 'none', "
-            f"got {significance_correction!r}"
-        )
-    if n_surrogates < 99:
-        raise ValueError(f"n_surrogates must be >= 99, got {n_surrogates}")
-    if not 1.0 / (n_surrogates + 1) <= alpha < 1.0:
-        raise ValueError(
-            f"alpha must be in [1 / (n_surrogates + 1), 1), got alpha={alpha} "
-            f"with n_surrogates={n_surrogates}"
-        )
-    if n_jobs != -1 and n_jobs < 1:
-        raise ValueError("n_jobs must be -1 or >= 1")
     require_availability(drivers, availability)
+    removes_trend = trend_removal == "trailing_mean"
     needed = max_lag + _MIN_PAIRS + 1
+    if removes_trend:
+        needed += trend_window(max_lag) - 1
     if np.size(target) < needed:
         raise ValueError(
-            f"target needs at least {needed} values for max_lag={max_lag}, got {np.size(target)}"
+            f"target needs at least {needed} values for max_lag={max_lag} and "
+            f"trend_removal={trend_removal!r}, got {np.size(target)}"
         )
     validated_target = validate_time_series(target, min_length=needed)
+    # Classified before any preparation: jittered zeros would no longer count as zero demand.
     demand_pattern = classify_demand_pattern(validated_target)
+    trend = remove_slow_trend(validated_target, drivers, max_lag=max_lag) if removes_trend else None
+    prepared_target, tie_break = break_ties(
+        trend.target if trend else validated_target, random_state=random_state
+    )
 
     rows = tuple(
         _screen_driver(
-            validated_target,
+            prepared_target,
             name,
             series,
             availability=availability[name],
@@ -128,12 +147,12 @@ def run_input_screen(
             n_jobs=n_jobs,
             demand_pattern=demand_pattern,
         )
-        for name, series in drivers.items()
+        for name, series in (trend.drivers if trend else drivers).items()
     )
     return InputScreenResult(
         horizon=horizon,
         max_lag=max_lag,
-        n_observations=int(validated_target.size),
+        n_observations=int(prepared_target.size),
         rows=rows,
         demand_pattern=demand_pattern,
         significance=SignificanceProvenance.for_run(
@@ -146,7 +165,38 @@ def run_input_screen(
         retention_hold=RETENTION_HOLD,
         retention_floor=RETENTION_FLOOR,
         random_state=random_state,
+        tie_break=tie_break,
+        trend_removal=trend.provenance if trend else None,
     )
+
+
+def _require_valid_settings(
+    *,
+    horizon: int,
+    n_surrogates: int,
+    alpha: float,
+    significance_correction: str,
+    trend_removal: str,
+    n_jobs: int,
+) -> None:
+    if horizon < 1:
+        raise ValueError(f"horizon must be >= 1, got {horizon}")
+    if significance_correction not in {"romano_wolf", "none"}:
+        raise ValueError(
+            "significance_correction must be 'romano_wolf' or 'none', "
+            f"got {significance_correction!r}"
+        )
+    if trend_removal not in {"none", "trailing_mean"}:
+        raise ValueError(f"trend_removal must be 'none' or 'trailing_mean', got {trend_removal!r}")
+    if n_surrogates < 99:
+        raise ValueError(f"n_surrogates must be >= 99, got {n_surrogates}")
+    if not 1.0 / (n_surrogates + 1) <= alpha < 1.0:
+        raise ValueError(
+            f"alpha must be in [1 / (n_surrogates + 1), 1), got alpha={alpha} "
+            f"with n_surrogates={n_surrogates}"
+        )
+    if n_jobs != -1 and n_jobs < 1:
+        raise ValueError("n_jobs must be -1 or >= 1")
 
 
 def _screen_driver(
