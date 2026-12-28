@@ -83,8 +83,9 @@ _CHECK_TEXTS: dict[tuple[InputCheckCode, InputCheckScope], str] = {
         "Add more history to test this input."
     ),
     ("retention_not_measurable", "target"): (
-        "Your table has {count} rows. At the longest lags, you need about {requested} rows "
-        'to tell whether an input adds information beyond the history of "{column}".'
+        "Your table has {count} rows. When the screen looks furthest back, it needs about "
+        "{requested} rows to measure how much signal remains after allowing for the values of "
+        '"{column}" in between.'
     ),
     ("repeated_values", "target"): (
         'In "{column}", {count} rows contain a value that also appears in another row. '
@@ -132,7 +133,8 @@ _CAUTION_TEXTS: dict[ScreenCaution, str] = {
         "the column you forecast"
     ),
     "few_observations_per_lag": (
-        "Where the signal appears, too few rows remain to allow for sales in between"
+        "In at least one place where the signal appears, too few rows remain to allow for "
+        "sales in between"
     ),
 }
 

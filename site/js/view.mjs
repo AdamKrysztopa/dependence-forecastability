@@ -434,6 +434,13 @@ function answerParts(answer, row = null) {
   return [element("div", { children })];
 }
 
+/** Whole percent, but a share below 10% or 30% is never shown as having reached it. */
+function retentionShare(retention) {
+  const rounded = Math.round(retention * 100);
+  const reached = [10, 30].includes(rounded) && retention < rounded / 100;
+  return reached ? `${(Math.floor(retention * 1000) / 10).toFixed(1)}%` : `${rounded}%`;
+}
+
 function reasonBlock(row, detail, screen, open = false) {
   const children = [element("p", { text: row.reason_text })];
   for (const text of row.caution_texts) children.push(element("p", { class: "caution", text }));
@@ -445,7 +452,7 @@ function reasonBlock(row, detail, screen, open = false) {
   ];
   if (detail.retention !== null) {
     facts.push([strings.detailsRetention, fill(strings.detailsRetentionValue, {
-      share: `${Math.round(detail.retention * 100)}%`, lag: detail.retention_lag,
+      share: retentionShare(detail.retention), lag: detail.retention_lag,
     })]);
   }
   const { n_surrogates: surrogates, alpha } = screen.significance;

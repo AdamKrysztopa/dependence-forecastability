@@ -94,6 +94,27 @@ test("example shows the seven expected verdicts", async () => {
   assert.deepEqual(seen.console.filter((line) => /^(error|warning)/.test(line)), []);
 });
 
+test("the share of the signal left never contradicts the 10% and 30% limits", async () => {
+  const { page, view } = await finishedExample();
+  const expected = [
+    [0.296, "29.6%"], [0.2996, "29.9%"], [0.29999, "29.9%"], [0.3, "30%"], [0.304, "30%"], [0.294, "29%"],
+    [0.096, "9.6%"], [0.0996, "9.9%"], [0.1, "10%"], [0.104, "10%"], [0.094, "9%"],
+    [0, "0%"], [0.5, "50%"], [1.024, "102%"],
+  ];
+  const shown = await page.evaluate(async ({ view, term, shares }) => {
+    const { renderResult } = await import("/js/view.mjs");
+    return shares.map((share) => {
+      const changed = structuredClone(view);
+      Object.assign(changed.result.screen.rows[0], { retention: share, retention_lag: 7 });
+      const container = document.createElement("div");
+      renderResult(container, changed);
+      const facts = container.querySelector(`tr[data-input="${changed.result.screen.rows[0].driver}"] dl`);
+      return [...facts.querySelectorAll("dt")].find((node) => node.textContent === term).nextSibling.textContent;
+    });
+  }, { view, term: strings.detailsRetention, shares: expected.map(([share]) => share) });
+  assert.deepEqual(shown, expected.map(([, share]) => fill(strings.detailsRetentionValue, { share, lag: 7 })));
+});
+
 test("example carries the demonstration note", async () => {
   const { page } = await finishedExample();
   assert.ok(await page.locator("#result").getByText(strings.exampleNote, { exact: true }).isVisible());

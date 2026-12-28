@@ -77,7 +77,8 @@ CAUTION_WORDING: dict[ScreenCaution, str] = {
         "the column you forecast"
     ),
     "few_observations_per_lag": (
-        "Where the signal appears, too few rows remain to allow for sales in between"
+        "In at least one place where the signal appears, too few rows remain to allow for "
+        "sales in between"
     ),
 }
 MAYBE_A_COPY = "The check can’t rule out that this input is a delayed or noisy copy of your sales"
@@ -302,6 +303,22 @@ def test_every_check_code_has_wording() -> None:
         assert text
         assert not any(mark in text for mark in ("{", "None", code))
         assert not JARGON.search(text)
+
+
+def test_retention_not_measurable_wording() -> None:
+    finding = InputCheckFinding(
+        code="retention_not_measurable",
+        scope="target",
+        column="units",
+        severity="notice",
+        action="none",
+        count=60,
+        requested=84,
+    )
+    assert check_message(finding).text == (
+        "Your table has 60 rows. When the screen looks furthest back, it needs about 84 rows to "
+        'measure how much signal remains after allowing for the values of "units" in between.'
+    )
 
 
 def test_real_findings_fill_their_templates(

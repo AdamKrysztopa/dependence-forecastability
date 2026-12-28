@@ -15,7 +15,7 @@ Here’s what you’ll need.
 
 - **One table** with column names in the first row and one row per period, oldest first.
 - **One column to forecast**, such as daily sales, and at least one input next to it. Use numbers in both columns. For yes/no inputs, use 1 and 0.
-- **Enough history.** With the default settings, you need 170 rows to look back the full 40 rows. With less history, the page tells you how far back it can look. To forecast up to 7 rows ahead, you need at least 85 rows. With fewer than 519 rows, the screen may struggle to tell whether an input adds anything to your sales history at the longest lags.
+- **Enough history.** With the default settings, you need 170 rows to look back the full 40 rows. With less history, the page tells you how far back it can look. To forecast up to 7 rows ahead, you need at least 85 rows. With fewer than 519 rows, the screen can’t always measure how much signal remains after allowing for sales in between when it looks far back.
 - **One product or shop at a time.** If you stack several in a table with a date column, the page will reject the table when dates repeat or go backwards.
 
 Put each value in the row for the period it describes, even if it was published later. Enter any publication delays in step 2.
@@ -100,16 +100,18 @@ A lag is the number of rows between an input value and the sales figure you comp
 
 | Verdict | What it means | What to do |
 | --- | --- | --- |
-| **Use** | You know the input in time and the screen found a signal. Unless you know the input in advance, the signal also adds information beyond your sales history | Try it in your forecast |
+| **Use** | You know the input in time and the screen found a signal. When the verdict relied on allowing for sales in between, at least 30% of the signal remained | Try it in your forecast |
 | **Use with caution** | The screen found a signal, but you only have a forecast of the input, many sales figures are zero, or there’s too little history to compare | Check the reason before you try it |
-| **Borderline** | Your sales history already contains most of the signal | Keep the input only if it improves your back-test results |
-| **Exclude** | The screen found no usable signal. The input arrives too late, the pattern could be due to chance, or the input repeats your sales history | Leave it out for now |
+| **Borderline** | 10% to under 30% of the signal remains after allowing for sales in between | Keep the input only if it improves your back-test results |
+| **Exclude** | The screen found no usable signal. The input arrives too late, the pattern could be due to chance, or less than 10% of the signal remains after allowing for sales in between | Leave it out for now |
+
+"Sales in between" means sales in the rows after the input’s row and before the row you forecast.
 
 **"Exclude" means the screen found no usable signal.** An input can still have an effect. It may arrive too late, the effect may be small, or you may have too little history to detect it.
 
 The **Signal by lag** strip shows where the screen found a signal. The past is on the left and the period you forecast is on the right. Hatching marks values you wouldn’t know in time.
 
-Open **Details** to see the numbers behind a verdict. The share of the signal left after removing the target’s own history is a linear approximation to conditional mutual information. It doesn’t tell you whether your forecast will improve.
+Open **Details** to see the numbers behind a verdict. The share of the signal left after allowing for sales in between is based on a linear approximation to conditional mutual information. It doesn’t tell you whether your forecast will improve.
 
 ### Compare with correlation
 
